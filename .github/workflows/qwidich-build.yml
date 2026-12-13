@@ -1,0 +1,38 @@
+name: 3D Prototype Build
+
+on:
+  push:
+    branches:
+      - feature/3d-game-foundation
+    paths:
+      - "qwidich/**"
+      - ".github/workflows/qwidich-build.yml"
+  pull_request:
+    paths:
+      - "qwidich/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: qwidich
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: qwidich/package-lock.json
+      - name: Install dependencies
+        run: npm install
+      - name: Type check
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
