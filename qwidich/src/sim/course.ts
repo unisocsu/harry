@@ -50,7 +50,8 @@ export function createSlalomSpawn(course: SlalomRing[]): Spawn {
   });
   const pos = {
     x: clamp(back.x, -PITCH.width / 2 + 3, PITCH.width / 2 - 3),
-    y: clamp(back.y, 4.5, PITCH.ceiling - 4),
+    // יוצאים בגובה הטבעת (או קצת מעליה) — המטאטא שוקע בהתחלה עד שהמהירות בונה עילוי
+    y: clamp(Math.max(back.y, first.pos.y + 1.5), 5, PITCH.ceiling - 4),
     z: clamp(back.z, -PITCH.length / 2 + 4, PITCH.length / 2 - 4),
   };
   return { pos, yaw: Math.atan2(first.normal.x, first.normal.z) };
@@ -58,8 +59,15 @@ export function createSlalomSpawn(course: SlalomRing[]): Spawn {
 
 /** האם הקטע prev→cur חצה את מישור הטבעת בתוך הרדיוס? */
 export function checkRingPass(ring: SlalomRing, prev: Vec3, cur: Vec3): boolean {
-  const dPrev = dot(sub(prev, ring.pos), ring.normal);
-  const dCur = dot(sub(cur, ring.pos), ring.normal);
+  // לפגיעה ארקיידית משתמשים במישור אנכי: קל יותר לטוס "דרך" טבעת מוטה
+  const flatLen = Math.hypot(ring.normal.x, ring.normal.z);
+  const normal =
+    flatLen > 0.35
+      ? { x: ring.normal.x / flatLen, y: 0, z: ring.normal.z / flatLen }
+      : ring.normal;
+
+  const dPrev = dot(sub(prev, ring.pos), normal);
+  const dCur = dot(sub(cur, ring.pos), normal);
   if (dPrev > 0 || dCur < 0) return false;
 
   const denom = dPrev - dCur;
@@ -68,9 +76,9 @@ export function checkRingPass(ring: SlalomRing, prev: Vec3, cur: Vec3): boolean 
   const offset = sub(hit, ring.pos);
   // מסירים את רכיב הכיוון כדי למדוד מרחק רדיאלי
   const radial = sub(offset, {
-    x: ring.normal.x * dot(offset, ring.normal),
-    y: ring.normal.y * dot(offset, ring.normal),
-    z: ring.normal.z * dot(offset, ring.normal),
+    x: normal.x * dot(offset, normal),
+    y: normal.y * dot(offset, normal),
+    z: normal.z * dot(offset, normal),
   });
   return length(radial) <= SLALOM.hitRadius;
 }

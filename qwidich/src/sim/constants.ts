@@ -41,7 +41,7 @@ export const FLIGHT = {
   /** כוח משיכה */
   gravity: 11,
   /** מהירות שממנה הכנפיים "נושאות" — מבטל כבידה */
-  liftSpeed: 19,
+  liftSpeed: 13.5,
   /** דחף אנכי */
   climbAccel: 32,
   descendAccel: 22,

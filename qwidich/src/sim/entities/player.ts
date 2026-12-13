@@ -165,9 +165,12 @@ export function stepPlayer(p: PlayerState, cmd: FlightCommand, dt: number): Play
   const cap = p.boostTime > 0 ? FLIGHT.boostSpeed : FLIGHT.maxSpeed;
   const sp = length(p.vel);
   if (sp > cap) {
-    const t = Math.min(1, dt * 4);
-    const factor = 1 + (cap / sp - 1) * t;
-    p.vel = scale(p.vel, factor);
+    if (p.boostTime > 0) {
+      p.vel = scale(p.vel, cap / sp);
+    } else {
+      // אחרי בוסט המהירות דועכת מהר אבל לא נחתכת באגרסיביות
+      p.vel = scale(p.vel, Math.max(cap / sp, 1 - 3.5 * dt));
+    }
   }
 
   // --- אינטגרציה ---
