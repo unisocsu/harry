@@ -70,7 +70,6 @@ export class Input {
 
   /** נקרא פעם אחת לפריים — מחזיר גם דלתאות עכבר ומאפס אותן */
   consume(): FrameInput {
-    const shift = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
     const result: FrameInput = {
       throttle: (this.keys.has("ArrowUp") ? 1 : 0) - (this.keys.has("ArrowDown") ? 1 : 0),
       turn: (this.keys.has("ArrowLeft") ? 1 : 0) - (this.keys.has("ArrowRight") ? 1 : 0),
