@@ -1,0 +1,63 @@
+name: Build Qwidich WebView2
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "qwidich/**"
+      - ".github/workflows/qwidich-webview2.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qwidich-webview2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: qwidich/package-lock.json
+      - name: Install game dependencies
+        working-directory: qwidich
+        run: npm install
+      - name: Build game
+        working-directory: qwidich
+        run: npm run build
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish WebView2 desktop app
+        shell: pwsh
+        run: >
+          dotnet publish qwidich/webview2/Qwidich.WebView2.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=None
+          -p:DebugSymbols=false
+          --output qwidich/release-webview2
+      - name: Package ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "qwidich/release-webview2/*" -DestinationPath "qwidich/Qwidich-WebView2-win-x64.zip" -Force
+      - name: Upload WebView2 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwidich-webview2-windows-x64
+          path: qwidich/Qwidich-WebView2-win-x64.zip
+          if-no-files-found: error
+          retention-days: 14
