@@ -72,9 +72,9 @@ export class Input {
   consume(): FrameInput {
     const shift = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
     const result: FrameInput = {
-      throttle: (this.keys.has("KeyW") ? 1 : 0) - (this.keys.has("KeyS") ? 1 : 0),
-      turn: (this.keys.has("KeyA") ? 1 : 0) - (this.keys.has("KeyD") ? 1 : 0),
-      vertical: (this.keys.has("Space") ? 1 : 0) - (shift ? 1 : 0),
+      throttle: (this.keys.has("ArrowUp") ? 1 : 0) - (this.keys.has("ArrowDown") ? 1 : 0),
+      turn: (this.keys.has("ArrowLeft") ? 1 : 0) - (this.keys.has("ArrowRight") ? 1 : 0),
+      vertical: (this.keys.has("Space") ? 1 : 0) - (this.keys.has("Enter") ? 1 : 0),
       boost: this.boostQueued,
       barrelRoll: this.rollQueued,
       mouseDX: this.mouseDX,
@@ -89,7 +89,7 @@ export class Input {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    if (e.code === "Space" || e.code === "Tab" || e.code.startsWith("Arrow")) {
+    if (e.code === "Space" || e.code === "Enter" || e.code === "Tab" || e.code.startsWith("Arrow")) {
       e.preventDefault();
     }
     if (e.repeat) return;
