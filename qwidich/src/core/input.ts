@@ -20,7 +20,6 @@ export class Input {
   private mouseDY = 0;
   private boostQueued = false;
   private rollQueued = false;
-  private lastShiftTap = -1e9;
   private canvas: HTMLCanvasElement;
   private onLockChangeCallback: ((locked: boolean) => void) | null = null;
 
@@ -99,9 +98,7 @@ export class Input {
       this.rollQueued = true;
     }
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
-      const now = performance.now();
-      if (now - this.lastShiftTap < 280) this.boostQueued = true;
-      this.lastShiftTap = now;
+      this.boostQueued = true;
     }
     this.keys.add(e.code);
   };
