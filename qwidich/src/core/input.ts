@@ -18,7 +18,6 @@ export class Input {
   private keys = new Set<string>();
   private mouseDX = 0;
   private mouseDY = 0;
-  private boostQueued = false;
   private rollQueued = false;
   private canvas: HTMLCanvasElement;
   private onLockChangeCallback: ((locked: boolean) => void) | null = null;
@@ -64,17 +63,16 @@ export class Input {
     this.keys.clear();
     this.mouseDX = 0;
     this.mouseDY = 0;
-    this.boostQueued = false;
     this.rollQueued = false;
   }
 
   /** נקרא פעם אחת לפריים — מחזיר גם דלתאות עכבר ומאפס אותן */
   consume(): FrameInput {
     const result: FrameInput = {
-      throttle: (this.keys.has("ArrowUp") ? 1 : 0) - (this.keys.has("ArrowDown") ? 1 : 0),
+      throttle: (this.keys.has("ArrowUp") || this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") ? 1 : 0) - (this.keys.has("ArrowDown") || this.keys.has("Space") ? 1 : 0),
       turn: (this.keys.has("ArrowLeft") ? 1 : 0) - (this.keys.has("ArrowRight") ? 1 : 0),
-      vertical: (this.keys.has("Space") ? 1 : 0) - (this.keys.has("Enter") ? 1 : 0),
-      boost: this.boostQueued,
+      vertical: this.keys.has("Enter") ? -1 : 0,
+      boost: false,
       barrelRoll: this.rollQueued,
       mouseDX: this.mouseDX,
       mouseDY: this.mouseDY,
@@ -95,9 +93,6 @@ export class Input {
 
     if (e.code === "KeyE") {
       this.rollQueued = true;
-    }
-    if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
-      this.boostQueued = true;
     }
     this.keys.add(e.code);
   };
