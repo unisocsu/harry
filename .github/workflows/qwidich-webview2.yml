@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - webview2-desktop
     paths:
       - "qwidich/**"
       - ".github/workflows/qwidich-webview2.yml"
