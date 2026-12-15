@@ -21,13 +21,14 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   renderer.toneMappingExposure = 1.05;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x1b2a52, 90, 260);
+  // ערפל בקנה מידה של העולם הפתוח (המגרש עצמו בגודל ~90 מ׳)
+  scene.fog = new THREE.Fog(0x27325a, 150, 620);
 
   const camera = new THREE.PerspectiveCamera(
     CAMERA.fovBase,
     window.innerWidth / window.innerHeight,
     0.1,
-    500,
+    1500,
   );
   camera.position.set(0, 20, 55);
   scene.add(camera);

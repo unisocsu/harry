@@ -1,4 +1,5 @@
 import { STORAGE_KEYS } from "../sim/constants";
+import { LANDMARK_IDS, type LandmarkId } from "../sim/landmarks";
 
 export type Settings = {
   sensitivity: number;
@@ -56,4 +57,23 @@ export function loadBestSlalom(): number | null {
 
 export function saveBestSlalom(time: number): void {
   write(STORAGE_KEYS.bestSlalom, String(time));
+}
+
+export function loadDiscovered(): LandmarkId[] {
+  const raw = read(STORAGE_KEYS.discovered);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (id): id is LandmarkId =>
+        typeof id === "string" && (LANDMARK_IDS as string[]).includes(id),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveDiscovered(ids: LandmarkId[]): void {
+  write(STORAGE_KEYS.discovered, JSON.stringify(ids));
 }

@@ -67,6 +67,16 @@ export const FLIGHT = {
   maxPitch: 1.15,
 } as const;
 
+/** העולם הפתוח שסביב המגרש — טיסה חופשית בלבד (בסלאלום נשארים בין קירות המגרש). */
+export const WORLD = {
+  /** חצי אורך הצלע של העולם (מטרים). העולם הוא ריבוע ±halfSize. */
+  halfSize: 330,
+  /** תקרת גובה בטיסה חופשית */
+  ceiling: 95,
+  /** גובה פני המים של האגם השחור */
+  waterLevel: 0.2,
+} as const;
+
 export const SLALOM = {
   /** רדיוס טבעת (ויזואלי) */
   ringRadius: 4.0,
@@ -91,4 +101,5 @@ export const CAMERA = {
 export const STORAGE_KEYS = {
   bestSlalom: "qwidich.best.slalom",
   settings: "qwidich.settings.v1",
+  discovered: "qwidich.discovered.v1",
 } as const;

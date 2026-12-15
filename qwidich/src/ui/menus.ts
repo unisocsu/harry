@@ -1,5 +1,6 @@
 import type { GameMode, World } from "../sim/world";
 import type { Settings } from "../core/settings";
+import { LANDMARKS } from "../sim/landmarks";
 import { formatTime, medalFor, medalLabel } from "./hud";
 
 export type MenuHandlers = {
@@ -72,26 +73,26 @@ export class Menus {
     this.overlay.innerHTML = "";
   }
 
-  showMain(best: number | null): void {
+  showMain(best: number | null, discovered = 0): void {
     this.render(`
       <div class="screen-card main-card">
         <div class="brand">
           <div class="brand-kicker">פרויקט פאן · אב־טיפוס M1</div>
           <h1>QWIDICH</h1>
-          <p class="tagline">רוקט ליג׳ על מטאטאים. מגרש אחד, עשר טבעות, ואפס סובלנות לפספוס.</p>
+          <p class="tagline">רוקט ליג׳ על מטאטאים. עשר טבעות בסלאלום — או צאו מהמגרש וטוסו מעל הוגוורטס, האגם השחור, היער האסור והוגסמיד.</p>
         </div>
         <div class="mode-grid">
           <button class="mode-card" data-mode="slalom">
             <span class="mode-emoji">⏱️</span>
             <strong>סלאלום</strong>
-            <span>10 טבעות ברצף. נגד השעון.</span>
+            <span>10 טבעות ברצף בין קירות המגרש. נגד השעון.</span>
             <em>שיא אישי: ${best === null ? "—" : formatTime(best)}</em>
           </button>
           <button class="mode-card" data-mode="free">
             <span class="mode-emoji">🧹</span>
             <strong>טיסה חופשית</strong>
-            <span>כל המגרש שלך. פשוט תרגיש את המטאטא.</span>
-            <em>בלי טיימר · בלי לחץ</em>
+            <span>צאו מהמגרש וגלו את העולם: הטירה, האגם והדיונון הענק, הערבה המפליקה, הצריף של האגריד, היער האסור, מגדל הינשופים, הוגסמיד והרכבת.</span>
+            <em>התגלו ${discovered}/${LANDMARKS.length} מקומות · בלי טיימר</em>
           </button>
         </div>
         ${CONTROLS}

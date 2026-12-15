@@ -1,4 +1,5 @@
-import { SLALOM } from "../sim/constants";
+import { SLALOM, WORLD } from "../sim/constants";
+import { LANDMARKS, nearestLandmark } from "../sim/landmarks";
 import type { GameMode, World } from "../sim/world";
 import { currentMedal } from "../sim/world";
 
@@ -14,7 +15,13 @@ function fmtTime(t: number): string {
   return formatTime(t);
 }
 
-type FlashKind = "wall" | "ring" | "finish" | "boost";
+type FlashKind = "wall" | "ring" | "finish" | "boost" | "discover";
+
+/** גודל המפה ב-HUD: במגרש מפה מפורטת, בעולם הפתוח מפה מרובעת גדולה יותר */
+const MAP_SIZES: Record<GameMode, [number, number]> = {
+  slalom: [150, 126],
+  free: [188, 188],
+};
 
 /** כל ה-HUD ב-DOM. הקריאה היא מהעולם — לא כותבת אליו. */
 export class Hud {
@@ -37,6 +44,7 @@ export class Hud {
   private ctx: CanvasRenderingContext2D;
   private lastHint = "";
   private toastTimer = 0;
+  private mapMode: GameMode | null = null;
 
   constructor(ui: HTMLElement) {
     this.root = document.createElement("div");
@@ -157,7 +165,7 @@ export class Hud {
         this.objectiveEl.textContent = `טבעת ${Math.min(world.nextRing + 1, world.course.length)} / ${world.course.length}`;
       }
     } else {
-      this.objectiveEl.textContent = "טיסה חופשית";
+      this.objectiveEl.textContent = `טיסה חופשית · התגלו ${world.discovered.length}/${LANDMARKS.length}`;
     }
 
     const nextRing = world.course[world.nextRing];
@@ -168,6 +176,12 @@ export class Hud {
         nextRing.pos.z - p.pos.z,
       );
       this.subEl.textContent = `לטבעת הבאה: ${Math.round(d)} מ׳`;
+    } else if (world.mode === "free") {
+      const near = nearestLandmark(p.pos, (lm) => !world.discovered.includes(lm.id));
+      this.subEl.textContent =
+        world.discovered.length >= LANDMARKS.length
+          ? `גילית את כל המקומות! גובה ${Math.round(p.pos.y)} מ׳`
+          : `${near.landmark.name} · ${Math.round(near.dist)} מ׳ · גובה ${Math.round(p.pos.y)} מ׳`;
     } else {
       this.subEl.textContent = `גובה: ${Math.round(p.pos.y)} מ׳`;
     }
@@ -189,7 +203,9 @@ export class Hud {
       ? "Enter · עוד סיבוב"
       : ballCam
         ? "מצלמת כדור · C להחלפה · Esc לעצירה"
-        : "C למצלמת כדור · Shift כפול לבוסט · E לגלגול · Esc לעצירה";
+        : world.mode === "free"
+          ? "צא מהמגרש וגלה מקומות · C מצלמת כדור · Shift כפול לבוסט · Esc לעצירה"
+          : "C למצלמת כדור · Shift כפול לבוסט · E לגלגול · Esc לעצירה";
     if (hint !== this.lastHint) {
       this.hintEl.textContent = hint;
       this.lastHint = hint;
@@ -199,6 +215,17 @@ export class Hud {
   }
 
   private drawMinimap(world: World): void {
+    if (this.mapMode !== world.mode) {
+      this.mapMode = world.mode;
+      const [w, h] = MAP_SIZES[world.mode];
+      this.minimap.width = w;
+      this.minimap.height = h;
+    }
+    if (world.mode === "free") {
+      this.drawWorldMap(world);
+      return;
+    }
+
     const ctx = this.ctx;
     const W = this.minimap.width;
     const H = this.minimap.height;
@@ -226,33 +253,144 @@ export class Hud {
     ctx.lineTo(cx + pw / 2, cy);
     ctx.stroke();
 
-    if (world.mode === "slalom") {
-      for (const ring of world.course) {
-        const isNext = ring.index === world.nextRing && !world.finished;
-        const done = ring.index < world.nextRing;
+    for (const ring of world.course) {
+      const isNext = ring.index === world.nextRing && !world.finished;
+      const done = ring.index < world.nextRing;
+      ctx.beginPath();
+      ctx.arc(mapX(ring.pos.x), mapY(ring.pos.z), isNext ? 4 : 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = isNext
+        ? "#ffd166"
+        : done
+          ? "rgba(100,201,141,0.85)"
+          : "rgba(168,192,235,0.45)";
+      ctx.fill();
+      if (isNext) {
+        ctx.strokeStyle = "rgba(255,209,102,0.6)";
         ctx.beginPath();
-        ctx.arc(mapX(ring.pos.x), mapY(ring.pos.z), isNext ? 4 : 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = isNext
-          ? "#ffd166"
-          : done
-            ? "rgba(100,201,141,0.85)"
-            : "rgba(168,192,235,0.45)";
+        ctx.arc(mapX(ring.pos.x), mapY(ring.pos.z), 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    this.drawPlayerArrow(ctx, mapX(world.player.pos.x), mapY(world.player.pos.z), world.player.yaw, 1);
+  }
+
+  /** מפת העולם הפתוח: מגרש, אגם, יער, דרכים וציוני דרך (מלא = התגלה) */
+  private drawWorldMap(world: World): void {
+    const ctx = this.ctx;
+    const W = this.minimap.width;
+    const H = this.minimap.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const extent = WORLD.halfSize + 16;
+    const scale = (W - 10) / (extent * 2);
+    const cx = W / 2;
+    const cy = H / 2;
+    const mapX = (x: number): number => cx + x * scale;
+    const mapY = (z: number): number => cy + z * scale;
+
+    // רקע העולם
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#13263c");
+    bg.addColorStop(1, "#10291f");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // היער האסור
+    ctx.fillStyle = "rgba(24,74,48,0.8)";
+    ctx.beginPath();
+    ctx.ellipse(mapX(-168), mapY(46), 98 * scale, 84 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // האגם השחור
+    ctx.fillStyle = "rgba(54,126,216,0.88)";
+    ctx.beginPath();
+    ctx.ellipse(mapX(48), mapY(-140), 78 * scale, 44 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // דרכים ראשיות (רמז כיווני)
+    const drawPath = (pts: Array<[number, number]>): void => {
+      ctx.beginPath();
+      pts.forEach(([x, z], i) => {
+        if (i === 0) ctx.moveTo(mapX(x), mapY(z));
+        else ctx.lineTo(mapX(x), mapY(z));
+      });
+      ctx.strokeStyle = "rgba(224,204,158,0.34)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    };
+    drawPath([
+      [0, 0],
+      [14, 68],
+      [66, 134],
+      [108, 186],
+      [190, 206],
+    ]);
+    drawPath([
+      [0, 0],
+      [58, -80],
+      [122, -112],
+      [136, -138],
+      [112, -184],
+      [44, -196],
+      [-4, -176],
+      [-42, -224],
+    ]);
+    drawPath([
+      [0, 0],
+      [-56, 48],
+      [-74, 44],
+    ]);
+
+    // מגרש הקווידיץ'
+    const pw = 50 * scale;
+    const ph = 90 * scale;
+    ctx.fillStyle = "rgba(54,128,82,0.92)";
+    ctx.fillRect(cx - pw / 2, cy - ph / 2, pw, ph);
+    ctx.strokeStyle = "rgba(255,225,150,0.7)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - pw / 2, cy - ph / 2, pw, ph);
+
+    // ציוני דרך
+    for (const lm of LANDMARKS) {
+      const x = mapX(lm.pos.x);
+      const y = mapY(lm.pos.z);
+      const found = world.discovered.includes(lm.id);
+      const color = `#${lm.color.toString(16).padStart(6, "0")}`;
+      ctx.beginPath();
+      ctx.arc(x, y, found ? 3.6 : 3, 0, Math.PI * 2);
+      if (found) {
+        ctx.fillStyle = color;
         ctx.fill();
-        if (isNext) {
-          ctx.strokeStyle = "rgba(255,209,102,0.6)";
-          ctx.beginPath();
-          ctx.arc(mapX(ring.pos.x), mapY(ring.pos.z), 7, 0, Math.PI * 2);
-          ctx.stroke();
-        }
+        ctx.strokeStyle = "rgba(255,255,255,0.8)";
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = "rgba(200,218,246,0.5)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y, 1, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(200,218,246,0.45)";
+        ctx.fill();
       }
     }
 
     // שחקן
-    const px = mapX(world.player.pos.x);
-    const py = mapY(world.player.pos.z);
+    this.drawPlayerArrow(ctx, mapX(world.player.pos.x), mapY(world.player.pos.z), world.player.yaw, 1.15);
+  }
+
+  private drawPlayerArrow(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    yaw: number,
+    size: number,
+  ): void {
     ctx.save();
     ctx.translate(px, py);
-    ctx.rotate(Math.PI - world.player.yaw);
+    ctx.rotate(Math.PI - yaw);
+    ctx.scale(size, size);
     ctx.beginPath();
     ctx.moveTo(0, -7);
     ctx.lineTo(4.5, 5);

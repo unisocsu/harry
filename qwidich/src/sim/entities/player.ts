@@ -42,6 +42,23 @@ export type PlayerEvent =
   | { type: "barrel" }
   | { type: "wall"; at: Vec3; speed: number };
 
+/** גבולות הטיסה: מגרש (ברירת מחדל) או העולם הפתוח */
+export type FlightBounds = {
+  halfW: number;
+  halfL: number;
+  ceiling: number;
+  minHeight: number;
+  /** גובה רצפה מוחלט לפי מיקום (לשטח פתוח). אם לא מוגדר — minHeight */
+  floor?: (x: number, z: number) => number;
+};
+
+export const PITCH_BOUNDS: FlightBounds = {
+  halfW: PITCH.width / 2,
+  halfL: PITCH.length / 2,
+  ceiling: PITCH.ceiling,
+  minHeight: PITCH.minHeight,
+};
+
 export const emptyCommand = (): FlightCommand => ({
   throttle: 0,
   turn: 0,
@@ -83,7 +100,12 @@ export function spend(p: PlayerState, amount: number): void {
 }
 
 /** צעד פיזיקה אחד. דטרמיניסטי, בלי תלות ברינדור. */
-export function stepPlayer(p: PlayerState, cmd: FlightCommand, dt: number): PlayerEvent[] {
+export function stepPlayer(
+  p: PlayerState,
+  cmd: FlightCommand,
+  dt: number,
+  bounds: FlightBounds = PITCH_BOUNDS,
+): PlayerEvent[] {
   const events: PlayerEvent[] = [];
   p.prevPos = clone(p.pos);
 
@@ -182,8 +204,8 @@ export function stepPlayer(p: PlayerState, cmd: FlightCommand, dt: number): Play
 
   // --- קירות, רצפה, תקרה ---
   if (p.wallCooldown > 0) p.wallCooldown = Math.max(0, p.wallCooldown - dt);
-  const halfW = PITCH.width / 2 - FLIGHT.playerRadius;
-  const halfL = PITCH.length / 2 - FLIGHT.playerRadius;
+  const halfW = bounds.halfW - FLIGHT.playerRadius;
+  const halfL = bounds.halfL - FLIGHT.playerRadius;
 
   const hitWall = (at: Vec3, impact: number) => {
     if (p.wallCooldown > 0) return;
@@ -209,12 +231,13 @@ export function stepPlayer(p: PlayerState, cmd: FlightCommand, dt: number): Play
     hitWall(v3(p.pos.x, p.pos.y, -halfL), Math.abs(p.vel.z));
     p.vel.z = Math.abs(p.vel.z) * FLIGHT.wallRestitution;
   }
-  if (p.pos.y < PITCH.minHeight) {
-    p.pos.y = PITCH.minHeight;
-    hitWall(v3(p.pos.x, PITCH.minHeight, p.pos.z), Math.abs(p.vel.y));
+  const floorY = bounds.floor ? bounds.floor(p.pos.x, p.pos.z) : bounds.minHeight;
+  if (p.pos.y < floorY) {
+    p.pos.y = floorY;
+    hitWall(v3(p.pos.x, floorY, p.pos.z), Math.abs(p.vel.y));
     p.vel.y = Math.abs(p.vel.y) * FLIGHT.wallRestitution;
-  } else if (p.pos.y > PITCH.ceiling) {
-    p.pos.y = PITCH.ceiling;
+  } else if (p.pos.y > bounds.ceiling) {
+    p.pos.y = bounds.ceiling;
     p.vel.y = -Math.abs(p.vel.y) * FLIGHT.wallRestitution;
   }
 

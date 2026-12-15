@@ -1,7 +1,9 @@
 import { FLIGHT, PITCH, SLALOM } from "./constants";
 import { checkRingPass, createSlalomCourse, createSlalomSpawn, type SlalomRing } from "./course";
-import { createPlayer, emptyCommand, stepPlayer, type FlightCommand, type PlayerState } from "./entities/player";
+import { createPlayer, emptyCommand, PITCH_BOUNDS, stepPlayer, type FlightCommand, type PlayerState } from "./entities/player";
+import { LANDMARKS, nearestLandmark, type LandmarkId } from "./landmarks";
 import { clone, v3, type Vec3 } from "./math";
+import { FREE_BOUNDS } from "./terrain";
 
 export type GameMode = "slalom" | "free";
 
@@ -11,7 +13,8 @@ export type SimEvent =
   | { type: "finish"; time: number; isBest: boolean }
   | { type: "boost" }
   | { type: "barrel" }
-  | { type: "wall"; at: Vec3; speed: number };
+  | { type: "wall"; at: Vec3; speed: number }
+  | { type: "discover"; id: LandmarkId; name: string };
 
 export type World = {
   mode: GameMode;
@@ -24,13 +27,19 @@ export type World = {
   time: number;
   finishTime: number;
   best: number | null;
+  /** מקומות שכבר התגלו בטיסה חופשית (נשמרים בין משחקים דרך main) */
+  discovered: LandmarkId[];
   events: SimEvent[];
   collisions: number;
   boosts: number;
   rolls: number;
 };
 
-export function createWorld(mode: GameMode, best: number | null = null): World {
+export function createWorld(
+  mode: GameMode,
+  best: number | null = null,
+  discovered: LandmarkId[] = [],
+): World {
   const course = createSlalomCourse();
   let spawn = { pos: v3(0, 12, 34), yaw: Math.PI };
   if (mode === "slalom") spawn = createSlalomSpawn(course);
@@ -46,6 +55,7 @@ export function createWorld(mode: GameMode, best: number | null = null): World {
     time: 0,
     finishTime: 0,
     best,
+    discovered: [...discovered],
     events: [],
     collisions: 0,
     boosts: 0,
@@ -55,15 +65,17 @@ export function createWorld(mode: GameMode, best: number | null = null): World {
 
 /** צעד סימולציה יחיד. כל השינוי בעולם קורה כאן. */
 export function stepWorld(world: World, cmd: FlightCommand, dt: number): void {
+  const bounds = world.mode === "free" ? FREE_BOUNDS : PITCH_BOUNDS;
+
   if (world.finished) {
     // עדיין מאפשרים למטאטא לדעוך בעדינות מאחורי מסך הסיום
-    stepPlayer(world.player, emptyCommand(), dt);
+    stepPlayer(world.player, emptyCommand(), dt, bounds);
     return;
   }
 
   if (world.started) world.time += dt;
 
-  const playerEvents = stepPlayer(world.player, cmd, dt);
+  const playerEvents = stepPlayer(world.player, cmd, dt, bounds);
   for (const ev of playerEvents) {
     if (ev.type === "wall") {
       world.collisions++;
@@ -77,7 +89,10 @@ export function stepWorld(world: World, cmd: FlightCommand, dt: number): void {
     }
   }
 
-  if (world.mode !== "slalom") return;
+  if (world.mode === "free") {
+    checkDiscoveries(world);
+    return;
+  }
 
   const ring = world.course[world.nextRing];
   if (!ring) return;
@@ -104,13 +119,29 @@ export function stepWorld(world: World, cmd: FlightCommand, dt: number): void {
   }
 }
 
-/** נקודת המטרה של מצלמת הכדור — הטבעת הבאה, או שער במצב חופשי. */
+/** טיסה מעל מקום שטרם התגלה — מסמן אותו כאירוע גילוי */
+function checkDiscoveries(world: World): void {
+  const p = world.player.pos;
+  for (const lm of LANDMARKS) {
+    if (world.discovered.includes(lm.id)) continue;
+    const dx = p.x - lm.pos.x;
+    const dz = p.z - lm.pos.z;
+    if (dx * dx + dz * dz <= lm.radius * lm.radius) {
+      world.discovered.push(lm.id);
+      world.events.push({ type: "discover", id: lm.id, name: lm.name });
+    }
+  }
+}
+
+/** נקודת המטרה של מצלמת הכדור — הטבעת הבאה, או המקום הקרוב במצב חופשי. */
 export function cameraTarget(world: World): Vec3 {
   if (world.mode === "slalom") {
     const ring = world.course[Math.min(world.nextRing, world.course.length - 1)];
     if (ring) return ring.pos;
+    return v3(0, 4.5, -PITCH.goalZ);
   }
-  return v3(0, 4.5, -PITCH.goalZ);
+  const near = nearestLandmark(world.player.pos);
+  return v3(near.landmark.pos.x, near.landmark.labelY, near.landmark.pos.z);
 }
 
 export function currentMedal(time: number): "gold" | "silver" | "bronze" | null {

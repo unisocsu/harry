@@ -1,11 +1,21 @@
 import { Input } from "./core/input";
 import { startLoop } from "./core/loop";
-import { loadBestSlalom, loadSettings, saveBestSlalom, saveSettings, type Settings } from "./core/settings";
+import {
+  loadBestSlalom,
+  loadDiscovered,
+  loadSettings,
+  saveBestSlalom,
+  saveDiscovered,
+  saveSettings,
+  type Settings,
+} from "./core/settings";
 import { createWorld, stepWorld, cameraTarget, type GameMode, type SimEvent, type World } from "./sim/world";
 import type { FlightCommand } from "./sim/entities/player";
+import { getLandmark } from "./sim/landmarks";
 import { clamp } from "./sim/math";
 import { createStage } from "./render/scene";
 import { buildPitch } from "./render/pitch";
+import { WorldView } from "./render/world";
 import { RingsView } from "./render/rings";
 import { PlayerView } from "./render/broom";
 import { CameraRig } from "./render/camera";
@@ -18,7 +28,12 @@ const uiRoot = document.getElementById("ui");
 if (!canvas || !uiRoot) throw new Error("Root DOM elements missing");
 
 const stage = createStage(canvas);
-stage.scene.add(buildPitch());
+const pitch = buildPitch();
+stage.scene.add(pitch);
+/** מסגרת הזכוכית של המגרש — מוצגת רק בסלאלום */
+const cage = pitch.getObjectByName("cage");
+const worldView = new WorldView();
+stage.scene.add(worldView.group);
 
 const rings = new RingsView(createWorld("slalom").course);
 stage.scene.add(rings.group);
@@ -61,13 +76,17 @@ function goToMenu(): void {
   state = "menu";
   input.releaseLock();
   rings.setVisible(false);
+  if (cage) cage.visible = false;
   playerView.setVisible(false);
   hud.show(false);
-  menus.showMain(loadBestSlalom());
+  menus.showMain(loadBestSlalom(), loadDiscovered().length);
 }
 
 function startGame(mode: GameMode): void {
-  world = createWorld(mode, mode === "slalom" ? loadBestSlalom() : null);
+  const discovered = loadDiscovered();
+  world = createWorld(mode, mode === "slalom" ? loadBestSlalom() : null, discovered);
+  if (cage) cage.visible = mode === "slalom";
+  worldView.resetDiscovered(discovered);
   rings.setVisible(mode === "slalom");
   playerView.setVisible(true);
   playerView.snap(world.player);
@@ -152,6 +171,15 @@ function handleEvents(events: SimEvent[]): void {
         fx.burst(ev.at, 0xff6b5f, Math.min(28, 10 + ev.speed), 6 + ev.speed * 0.2);
         hud.flash("wall");
         break;
+      case "discover": {
+        const lm = getLandmark(ev.id);
+        worldView.markDiscovered(ev.id);
+        saveDiscovered(world.discovered);
+        fx.burst(world.player.pos, lm.color, 30, 9);
+        hud.flash("discover");
+        hud.toast(`גילית: ${ev.name}!`, 3200);
+        break;
+      }
       case "finish":
         fx.burst(world.player.pos, 0xffd166, 40, 9);
         hud.flash("finish");
@@ -191,12 +219,14 @@ startLoop({
   },
   draw: (alpha, frameDt) => {
     clock += frameDt;
+    worldView.update(clock);
     if (state === "playing" || state === "finished") {
       playerView.update(world.player, alpha, clock);
       cameraRig.update(world.player, frameDt, {
         ballCam,
         target: cameraTarget(world),
         reducedMotion: settings.reduceMotion,
+        free: world.mode === "free",
       });
       rings.update(world, clock);
       fx.update(frameDt, world.player.speed, settings.reduceMotion);

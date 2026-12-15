@@ -128,6 +128,8 @@ function buildWallCage(): THREE.Group {
   );
   edges.position.y = PITCH.ceiling / 2;
   group.add(edges);
+  // המסגרת המאגית נראית רק בסלאלום — בטיסה חופשית יוצאים דרכה אל העולם הפתוח
+  group.name = "cage";
   return group;
 }
 
@@ -257,65 +259,13 @@ function buildFloodlights(): THREE.Group {
   return group;
 }
 
-function buildClouds(): THREE.Group {
-  const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xd6e2ff,
-    transparent: true,
-    opacity: 0.14,
-    depthWrite: false,
-    roughness: 1,
-  });
-  const geo = new THREE.SphereGeometry(1, 10, 8);
-  for (let i = 0; i < 7; i++) {
-    const cluster = new THREE.Group();
-    const angle = (i / 7) * Math.PI * 2;
-    const radius = 70 + Math.random() * 40;
-    cluster.position.set(Math.cos(angle) * radius, 34 + Math.random() * 14, Math.sin(angle) * radius);
-    for (let j = 0; j < 3; j++) {
-      const puff = new THREE.Mesh(geo, mat);
-      puff.position.set((j - 1) * 5 + Math.random() * 2, Math.random() * 2, Math.random() * 3);
-      puff.scale.set(7 + Math.random() * 5, 2.4 + Math.random() * 1.4, 4 + Math.random() * 2);
-      cluster.add(puff);
-    }
-    group.add(cluster);
-  }
-  return group;
-}
-
-function buildStars(): THREE.Points {
-  const count = 600;
-  const positions = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.random() * Math.PI * 0.42;
-    const r = 240;
-    positions[i * 3] = Math.cos(theta) * Math.sin(phi) * r;
-    positions[i * 3 + 1] = Math.cos(phi) * r + 20;
-    positions[i * 3 + 2] = Math.sin(theta) * Math.sin(phi) * r;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  const mat = new THREE.PointsMaterial({
-    color: 0xc7dbff,
-    size: 1.7,
-    sizeAttenuation: false,
-    transparent: true,
-    opacity: 0.75,
-    depthWrite: false,
-    fog: false,
-  });
-  return new THREE.Points(geo, mat);
-}
-
 export function buildPitch(): THREE.Group {
   const group = new THREE.Group();
+  group.name = "pitch";
   group.add(buildFloor());
   group.add(buildWallCage());
   group.add(buildGoals());
   group.add(buildStands());
   group.add(buildFloodlights());
-  group.add(buildClouds());
-  group.add(buildStars());
   return group;
 }

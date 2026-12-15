@@ -1,12 +1,15 @@
 import * as THREE from "three";
-import { CAMERA, PITCH } from "../sim/constants";
+import { CAMERA, PITCH, WORLD } from "../sim/constants";
 import { forwardVector, type PlayerState } from "../sim/entities/player";
 import { clamp, clamp01, expDamp, type Vec3 } from "../sim/math";
+import { surfaceHeight } from "../sim/terrain";
 
 export type CameraOptions = {
   ballCam: boolean;
   target: Vec3;
   reducedMotion: boolean;
+  /** טיסה חופשית — המצלמה לא כלאה במגרש אלא בעולם הפתוח */
+  free?: boolean;
 };
 
 export class CameraRig {
@@ -74,10 +77,19 @@ export class CameraRig {
       );
     }
 
-    // לא יוצאים מהמגרש דרך הקיר
-    this.desired.x = clamp(this.desired.x, -PITCH.width / 2 + 0.8, PITCH.width / 2 - 0.8);
-    this.desired.z = clamp(this.desired.z, -PITCH.length / 2 + 0.8, PITCH.length / 2 - 0.8);
-    this.desired.y = clamp(this.desired.y, 1.5, PITCH.ceiling - 1);
+    if (opts.free) {
+      // העולם הפתוח: נשארים בתוך גבולות העולם ומעל פני השטח
+      const lim = WORLD.halfSize + 8;
+      this.desired.x = clamp(this.desired.x, -lim, lim);
+      this.desired.z = clamp(this.desired.z, -lim, lim);
+      const minY = surfaceHeight(this.desired.x, this.desired.z) + 1.1;
+      this.desired.y = clamp(this.desired.y, minY, WORLD.ceiling + 16);
+    } else {
+      // לא יוצאים מהמגרש דרך הקיר
+      this.desired.x = clamp(this.desired.x, -PITCH.width / 2 + 0.8, PITCH.width / 2 - 0.8);
+      this.desired.z = clamp(this.desired.z, -PITCH.length / 2 + 0.8, PITCH.length / 2 - 0.8);
+      this.desired.y = clamp(this.desired.y, 1.5, PITCH.ceiling - 1);
+    }
 
     const k = this.camera.position.distanceTo(this.desired) > 25 ? 30 : damp;
     this.camera.position.x = expDamp(this.camera.position.x, this.desired.x, k, dt);
@@ -104,14 +116,15 @@ export class CameraRig {
   }
 
   cinematic(time: number): void {
-    const radius = 60 + Math.sin(time * 0.08) * 6;
-    const angle = time * 0.055;
+    // מסלול הקדמה שמקיף את כל העולם הפתוח: המגרש, האגם, הטירה והוגסמיד
+    const radius = 235 + Math.sin(time * 0.07) * 28;
+    const angle = time * 0.042;
     this.camera.position.set(
-      Math.cos(angle) * radius,
-      19 + Math.sin(time * 0.13) * 2.5,
-      Math.sin(angle) * radius,
+      Math.cos(angle) * radius + 20,
+      76 + Math.sin(time * 0.11) * 12,
+      Math.sin(angle) * radius - 24,
     );
-    this.camera.lookAt(0, 7, 0);
+    this.camera.lookAt(10, 14, -28);
     if (Math.abs(this.camera.fov - CAMERA.fovBase) > 0.01) {
       this.camera.fov = CAMERA.fovBase;
       this.camera.updateProjectionMatrix();
