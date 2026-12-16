@@ -52,6 +52,14 @@ export type FlightBounds = {
   floor?: (x: number, z: number) => number;
 };
 
+/** מכפילי מטאטא/דמות על פיזיקת הטיסה */
+export type FlightMods = {
+  speedMult?: number;
+  accelMult?: number;
+  turnMult?: number;
+  energyMult?: number;
+};
+
 export const PITCH_BOUNDS: FlightBounds = {
   halfW: PITCH.width / 2,
   halfL: PITCH.length / 2,
@@ -105,14 +113,19 @@ export function stepPlayer(
   cmd: FlightCommand,
   dt: number,
   bounds: FlightBounds = PITCH_BOUNDS,
+  mods?: FlightMods,
 ): PlayerEvent[] {
   const events: PlayerEvent[] = [];
   p.prevPos = clone(p.pos);
+  const speedMult = mods?.speedMult ?? 1;
+  const accelMult = mods?.accelMult ?? 1;
+  const turnMult = mods?.turnMult ?? 1;
+  const energyMult = mods?.energyMult ?? 1;
 
   // --- כיוון ---
   const speed0 = length(p.vel);
   const turnScale = 1 / (1 + speed0 * FLIGHT.turnFalloff);
-  p.yaw = wrapAngle(p.yaw + cmd.yawDelta + cmd.turn * FLIGHT.turnRate * turnScale * dt);
+  p.yaw = wrapAngle(p.yaw + cmd.yawDelta + cmd.turn * FLIGHT.turnRate * turnMult * turnScale * dt);
   p.pitch = clamp(p.pitch + cmd.pitchDelta, -FLIGHT.maxPitch, FLIGHT.maxPitch);
 
   const bankTarget = -cmd.turn * FLIGHT.bankMax;
@@ -129,9 +142,9 @@ export function stepPlayer(
   if (p.boostTime > 0) {
     p.boostTime = Math.max(0, p.boostTime - dt);
     p.vel = {
-      x: p.vel.x + dir.x * FLIGHT.boostAccel * dt,
-      y: p.vel.y + dir.y * FLIGHT.boostAccel * dt,
-      z: p.vel.z + dir.z * FLIGHT.boostAccel * dt,
+      x: p.vel.x + dir.x * FLIGHT.boostAccel * accelMult * dt,
+      y: p.vel.y + dir.y * FLIGHT.boostAccel * accelMult * dt,
+      z: p.vel.z + dir.z * FLIGHT.boostAccel * accelMult * dt,
     };
   }
 
@@ -153,9 +166,9 @@ export function stepPlayer(
 
   // --- דחף ---
   if (cmd.throttle > 0) {
-    p.vel.x += dir.x * FLIGHT.accel * cmd.throttle * dt;
-    p.vel.y += dir.y * FLIGHT.accel * cmd.throttle * dt;
-    p.vel.z += dir.z * FLIGHT.accel * cmd.throttle * dt;
+    p.vel.x += dir.x * FLIGHT.accel * accelMult * cmd.throttle * dt;
+    p.vel.y += dir.y * FLIGHT.accel * accelMult * cmd.throttle * dt;
+    p.vel.z += dir.z * FLIGHT.accel * accelMult * cmd.throttle * dt;
   } else if (cmd.throttle < 0) {
     const sp = length(p.vel);
     if (sp > 0.05) {
@@ -184,7 +197,7 @@ export function stepPlayer(
 
   // --- מגבלות ---
   p.vel.y = clamp(p.vel.y, -FLIGHT.verticalMax, FLIGHT.verticalMax);
-  const cap = p.boostTime > 0 ? FLIGHT.boostSpeed : FLIGHT.maxSpeed;
+  const cap = (p.boostTime > 0 ? FLIGHT.boostSpeed : FLIGHT.maxSpeed) * speedMult;
   const sp = length(p.vel);
   if (sp > cap) {
     if (p.boostTime > 0) {
@@ -244,7 +257,7 @@ export function stepPlayer(
   // --- אנרגיה ---
   p.sinceSpend += dt;
   if (p.sinceSpend > FLIGHT.energyRegenDelay && p.boostTime <= 0) {
-    p.energy = Math.min(FLIGHT.energyMax, p.energy + FLIGHT.energyRegen * dt);
+    p.energy = Math.min(FLIGHT.energyMax, p.energy + FLIGHT.energyRegen * energyMult * dt);
   }
   p.energy = clamp(p.energy, 0, FLIGHT.energyMax);
 

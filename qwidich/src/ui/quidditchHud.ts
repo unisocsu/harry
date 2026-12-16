@@ -74,12 +74,12 @@ export class QuidditchHud {
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove("visible"), ms);
   }
 
-  update(m: QuidditchMatch): void {
+  update(m: QuidditchMatch, characterName?: string): void {
     this.score0.textContent = String(m.score[0]);
     this.score1.textContent = String(m.score[1]);
     this.clock.textContent = fmtClock(m.time);
     const act = activePlayer(m);
-    this.role.textContent = `אתה: ${ROLE_NAMES[act.role]} · ${TEAM_NAMES[act.team]}`;
+    this.role.textContent = `אתה: ${characterName ? `${characterName} · ` : ""}${ROLE_NAMES[act.role]} · ${TEAM_NAMES[act.team]}`;
     this.status.textContent = quidditchStatus(m);
     this.hint.textContent =
       "W/S האצה · A/D פנייה · עכבר כיוון · Space/Shift גובה · Shift כפול בוסט · E פעולה (בעיטה/מסירה/ניסיון חטיפה/חביטת בלודג'ר) · F החלפת שחקן · C מצלמת כדור · Esc השהיה";

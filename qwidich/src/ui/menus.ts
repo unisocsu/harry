@@ -2,6 +2,16 @@ import type { GameMode, World } from "../sim/world";
 import type { Settings } from "../core/settings";
 import { LANDMARKS } from "../sim/landmarks";
 import { ROLE_NAMES, TEAM_NAMES, activePlayer, type QuidditchMatch } from "../sim/quidditch";
+import {
+  BROOMS,
+  CHARACTERS,
+  defaultProfile,
+  getBroom,
+  getCharacter,
+  type BroomId,
+  type CharacterId,
+  type Profile,
+} from "../sim/brooms";
 import { formatTime, medalFor, medalLabel } from "./hud";
 
 export type MenuHandlers = {
@@ -9,6 +19,9 @@ export type MenuHandlers = {
   onResume: () => void;
   onRestart: () => void;
   onMainMenu: () => void;
+  onSelectCharacter: (id: CharacterId) => void;
+  onBuyBroom: (id: BroomId) => void;
+  onEquipBroom: (id: BroomId) => void;
 };
 
 const CONTROLS = `
@@ -74,20 +87,60 @@ export class Menus {
     this.overlay.innerHTML = "";
   }
 
-  showMain(best: number | null, discovered = 0): void {
+  showMain(best: number | null, discovered = 0, profile: Profile = defaultProfile()): void {
+    const char = getCharacter(profile.character);
+    const broom = getBroom(profile.equippedBroom);
+    const hex = (c: number): string => `#${c.toString(16).padStart(6, "0")}`;
+    const roster = CHARACTERS.map((c) => {
+      const sel = c.id === profile.character;
+      return `<button class="char-card${sel ? " selected" : ""}" data-character="${c.id}">
+        <span class="char-top"><span class="char-dot" style="background:${hex(c.color)}"></span><strong>${c.name}</strong><span class="char-role">${ROLE_NAMES[c.role]}</span></span>
+        <span class="char-perk">${c.perkName}: ${c.perkDesc}</span>
+        ${sel ? `<em>נבחר ✓</em>` : `<em>לחצו לבחירה</em>`}
+      </button>`;
+    }).join("");
+    const shop = BROOMS.map((b) => {
+      const owned = profile.ownedBrooms.includes(b.id);
+      const equipped = profile.equippedBroom === b.id;
+      const canBuy = profile.points >= b.price;
+      const label = equipped
+        ? `<em>מצויד ✓</em>`
+        : owned
+          ? `<em>לחצו להתקנה</em>`
+          : canBuy
+            ? `<em>לחצו לקנייה</em>`
+            : `<em>חסרים ${b.price - profile.points} נק׳</em>`;
+      const attr = equipped
+        ? "disabled"
+        : owned
+          ? `data-equip-broom="${b.id}"`
+          : canBuy
+            ? `data-buy-broom="${b.id}"`
+            : "disabled";
+      return `<button class="broom-card${equipped ? " equipped" : ""}${!owned && !canBuy ? " locked" : ""}" ${attr}>
+        <span class="char-top"><span class="char-dot" style="background:${hex(b.color)}"></span><strong>${b.name}</strong></span>
+        <span class="broom-desc">${b.desc}</span>
+        <span class="broom-price">${owned ? "בבעלותך" : `${b.price} נקודות`}</span>
+        ${label}
+      </button>`;
+    }).join("");
     this.render(`
       <div class="screen-card main-card">
         <div class="brand">
           <div class="brand-kicker">פרויקט פאן · אב־טיפוס M1</div>
           <h1>QWIDICH</h1>
           <p class="tagline">רוקט ליג׳ על מטאטאים. עשר טבעות בסלאלום, משחק קווידיץ׳ 7 על 7 — או צאו מהמגרש וטוסו מעל הוגוורטס, האגם השחור, היער האסור והוגסמיד.</p>
+          <div class="wallet-row">
+            <span class="wallet">💰 ${profile.points} נקודות</span>
+            <span class="wallet-sub">${char.name} (${ROLE_NAMES[char.role]}) · ${broom.name}</span>
+          </div>
         </div>
         <div class="mode-grid">
           <button class="mode-card mode-quidditch" data-mode="quidditch">
             <span class="mode-emoji">🏆</span>
             <strong>קווידיץ׳ 7 על 7</strong>
             <span>גריפינדור נגד סליטרין: 3 מרדפים, 2 חובטים, שומר ומחפש. קוואפל שווה 10 נק׳, בלודג׳רים מפילים שחקנים, והסניטש שווה 150 וסוגר את המשחק.</span>
-            <em>שערים · הצלות · חטיפות · מרדף אחרי הסניטש</em>
+            <em>משחק בתור ${char.name} (${ROLE_NAMES[char.role]}) · על ${broom.name}</em>
           </button>
           <button class="mode-card" data-mode="slalom">
             <span class="mode-emoji">⏱️</span>
@@ -101,6 +154,14 @@ export class Menus {
             <span>צאו מהמגרש וגלו את העולם: הטירה, האגם והדיונון הענק, הערבה המפליקה, הצריף של האגריד, היער האסור, מגדל הינשופים, הוגסמיד והרכבת.</span>
             <em>התגלו ${discovered}/${LANDMARKS.length} מקומות · בלי טיימר</em>
           </button>
+        </div>
+        <div class="shop-section">
+          <h3>בחרו בתור מי לשחק</h3>
+          <div class="char-grid">${roster}</div>
+        </div>
+        <div class="shop-section">
+          <h3>חנות המטאטאים <small>נקודות נצברות בקווידיץ׳: 10 לכל שער, 150 לסניטש, 50 לניצחון</small></h3>
+          <div class="broom-grid">${shop}</div>
         </div>
         ${CONTROLS}
         <details class="settings-details">
@@ -133,9 +194,9 @@ export class Menus {
     `);
   }
 
-  showResults(world: World, quidditch?: QuidditchMatch | null): void {
+  showResults(world: World, quidditch?: QuidditchMatch | null, earned = 0, balance = 0): void {
     if (quidditch) {
-      this.showQuidditchResults(quidditch);
+      this.showQuidditchResults(quidditch, earned, balance);
       return;
     }
     const time = world.finishTime;
@@ -164,7 +225,7 @@ export class Menus {
     `);
   }
 
-  private showQuidditchResults(m: QuidditchMatch): void {
+  private showQuidditchResults(m: QuidditchMatch, earned: number, balance: number): void {
     const won = m.winner === 0;
     const emoji = won ? "🏆" : "🧹";
     const snitchCatcher = m.snitchBy !== null ? m.players[m.snitchBy]! : null;
@@ -179,6 +240,7 @@ export class Menus {
         <div class="medal-line ${won ? "gold" : "none"}">
           ${snitchCatcher ? `תופס הסניטש: ${ROLE_NAMES[snitchCatcher.role]} של ${TEAM_NAMES[snitchCatcher.team]} (+150)` : ""}
         </div>
+        <div class="reward-line">💰 הרווחת <strong>+${earned}</strong> נקודות · יתרה: <strong>${balance}</strong></div>
         <div class="result-stats">
           <span>${m.goals[0]} שערי גריפינדור</span>
           <span>${m.goals[1]} שערי סליטרין</span>
@@ -244,6 +306,22 @@ export class Menus {
         this.hide();
         this.handlers.onStart(mode);
       }
+      return;
+    }
+
+    const charEl = target.closest<HTMLElement>("[data-character]");
+    if (charEl?.dataset.character) {
+      this.handlers.onSelectCharacter(charEl.dataset.character as CharacterId);
+      return;
+    }
+    const buyEl = target.closest<HTMLElement>("[data-buy-broom]");
+    if (buyEl?.dataset.buyBroom) {
+      this.handlers.onBuyBroom(buyEl.dataset.buyBroom as BroomId);
+      return;
+    }
+    const equipEl = target.closest<HTMLElement>("[data-equip-broom]");
+    if (equipEl?.dataset.equipBroom) {
+      this.handlers.onEquipBroom(equipEl.dataset.equipBroom as BroomId);
       return;
     }
 

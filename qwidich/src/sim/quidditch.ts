@@ -18,6 +18,36 @@ import { clamp, clone, expDamp, normalize, v3, type Vec3 } from "./math";
 export type Role = "chaser" | "beater" | "keeper" | "seeker";
 export type Team = 0 | 1;
 
+/** בונוסים משולבים של מטאטא + דמות שמשפיעים על השחקן הנשלט */
+export type PlayerMods = {
+  speedMult: number;
+  accelMult: number;
+  turnMult: number;
+  energyMult: number;
+  /** בונוס טווח תפיסה (סניטש/קוואפל חופשי) במטרים */
+  catchBonus: number;
+  /** בונוס טווח הצלה לשומר במטרים */
+  saveBonus: number;
+  /** מכפיל פספוס בעיטות — קטן מ־1 = מדויק יותר */
+  shootAccuracy: number;
+  /** בונוס טווח חבטת בלודג'ר במטרים */
+  bludgerRangeBonus: number;
+  /** מכפיל זמן ההמתנה לחטיפה — קטן מ־1 = מהיר יותר */
+  stealCooldownMult: number;
+};
+
+export const DEFAULT_MODS: PlayerMods = {
+  speedMult: 1,
+  accelMult: 1,
+  turnMult: 1,
+  energyMult: 1,
+  catchBonus: 0,
+  saveBonus: 0,
+  shootAccuracy: 1,
+  bludgerRangeBonus: 0,
+  stealCooldownMult: 1,
+};
+
 export const TEAM_NAMES: [string, string] = ["גריפינדור", "סליטרין"];
 export const ROLE_NAMES: Record<Role, string> = {
   chaser: "מרדף",
@@ -223,7 +253,7 @@ function makePlayer(id: number, team: Team, role: Role, slot: number): QPlayer {
   };
 }
 
-export function createQuidditch(seed = 20260616): QuidditchMatch {
+export function createQuidditch(seed = 20260616, startRole: Role = "chaser"): QuidditchMatch {
   const players: QPlayer[] = [];
   const roles: Role[] = ["chaser", "chaser", "chaser", "beater", "beater", "keeper", "seeker"];
   const slots: Record<Role, number> = { chaser: 0, beater: 0, keeper: 0, seeker: 0 };
@@ -233,8 +263,11 @@ export function createQuidditch(seed = 20260616): QuidditchMatch {
       players.push(makePlayer(players.length, team, role, slot));
     }
   }
-  // השחקן מתחיל כמרדף המרכזי
-  const active = 1;
+  // השחקן מתחיל בתפקיד של הדמות שנבחרה (ברירת מחדל: המרדף המרכזי)
+  const active =
+    startRole === "chaser"
+      ? 1
+      : (players.find((p) => p.team === 0 && p.role === startRole)?.id ?? 1);
   const flight = createPlayer(players[active]!.home, 0);
   flight.pos.y = 5;
 
@@ -324,8 +357,8 @@ export function setActive(m: QuidditchMatch, idx: number): void {
 
 /** ===== פעולות שחקן ===== */
 
-function attemptSteal(m: QuidditchMatch, thief: QPlayer): boolean {
-  thief.actionCooldown = QUIDDITCH.stealCooldown;
+function attemptSteal(m: QuidditchMatch, thief: QPlayer, cooldownMult = 1): boolean {
+  thief.actionCooldown = QUIDDITCH.stealCooldown * cooldownMult;
   if (rng(m) < QUIDDITCH.stealChance) {
     m.quaffle.owner = thief.id;
     thief.catchCooldown = 0;
@@ -336,7 +369,7 @@ function attemptSteal(m: QuidditchMatch, thief: QPlayer): boolean {
   return false;
 }
 
-function shoot(m: QuidditchMatch, p: QPlayer): void {
+function shoot(m: QuidditchMatch, p: QPlayer, accuracy = 1): void {
   const q = m.quaffle;
   p.actionCooldown = QUIDDITCH.actionCooldown + 0.3;
   const keeper = teamPlayers(m, (1 - p.team) as Team, "keeper")[0];
@@ -358,7 +391,7 @@ function shoot(m: QuidditchMatch, p: QPlayer): void {
   const from = v3(p.pos.x, p.pos.y, p.pos.z);
   // כיוון אל הטבעת + פספוס שגדל עם המרחק
   const d = dist(from, best);
-  const err = (0.35 + d * 0.035) * (0.4 + rng(m) * 0.9);
+  const err = (0.35 + d * 0.035) * (0.4 + rng(m) * 0.9) * accuracy;
   const target = v3(
     best.x + (rng(m) - 0.5) * 2 * err,
     best.y + (rng(m) - 0.5) * 2 * err,
@@ -401,15 +434,16 @@ function passBall(m: QuidditchMatch, from: QPlayer, to: QPlayer): void {
   m.events.push({ type: "pass", from: from.id, to: to.id });
 }
 
-function hitBludger(m: QuidditchMatch, beater: QPlayer): boolean {
+function hitBludger(m: QuidditchMatch, beater: QPlayer, rangeBonus = 0): boolean {
   if (beater.actionCooldown > 0) return false;
+  const maxRange = QUIDDITCH.bludgerHitRange + rangeBonus;
   // ближайший свободный блиджер
   let bi = -1;
   let bd = Infinity;
   m.bludgers.forEach((b, i) => {
     if (b.homing > 0.25) return;
     const d = dist(beater.pos, b.pos);
-    if (d < QUIDDITCH.bludgerHitRange && d < bd) {
+    if (d < maxRange && d < bd) {
       bd = d;
       bi = i;
     }
@@ -442,23 +476,23 @@ function hitBludger(m: QuidditchMatch, beater: QPlayer): boolean {
 }
 
 /** פעולת E של השחקן הנשלט */
-function playerAction(m: QuidditchMatch): void {
+function playerAction(m: QuidditchMatch, mods: PlayerMods): void {
   const p = activePlayer(m);
   const q = m.quaffle;
   if (p.role === "chaser") {
     if (q.owner === p.id) {
-      shoot(m, p);
+      shoot(m, p, mods.shootAccuracy);
     } else if (q.owner !== null) {
       const owner = m.players[q.owner]!;
       if (owner.team !== p.team && p.actionCooldown <= 0 && dist(p.pos, owner.pos) <= QUIDDITCH.stealRange) {
-        attemptSteal(m, p);
+        attemptSteal(m, p, mods.stealCooldownMult);
       } else if (owner.team === p.team && owner.id !== p.id && dist(p.pos, owner.pos) <= 26) {
         // קרא למסירה
         passBall(m, owner, p);
       }
     }
   } else if (p.role === "beater") {
-    hitBludger(m, p);
+    hitBludger(m, p, mods.bludgerRangeBonus);
   }
 }
 
@@ -726,7 +760,7 @@ function stopAIPositions(p: QPlayer): void {
 
 /** ===== עדכון כדורים ===== */
 
-function stepQuaffle(m: QuidditchMatch, dt: number): void {
+function stepQuaffle(m: QuidditchMatch, dt: number, mods: PlayerMods): void {
   const q = m.quaffle;
   q.spin += dt * 9;
   if (q.owner !== null) {
@@ -835,7 +869,8 @@ function stepQuaffle(m: QuidditchMatch, dt: number): void {
   if (q.shot && q.team !== null) {
     for (const p of m.players) {
       if (p.role !== "keeper" || p.team === q.team || p.stun > 0) continue;
-      if (dist(p.pos, q.pos) <= QUIDDITCH.keeperCatchRange) {
+      const kRange = QUIDDITCH.keeperCatchRange + (p.id === m.active ? mods.saveBonus : 0);
+      if (dist(p.pos, q.pos) <= kRange) {
         q.owner = p.id;
         q.shot = false;
         q.team = null;
@@ -885,7 +920,8 @@ function stepQuaffle(m: QuidditchMatch, dt: number): void {
     for (const p of m.players) {
       if (p.stun > 0 || p.catchCooldown > 0) continue;
       const d = dist(p.pos, q.pos);
-      const range = p.role === "keeper" ? QUIDDITCH.keeperCatchRange : QUIDDITCH.catchRange;
+      let range = p.role === "keeper" ? QUIDDITCH.keeperCatchRange : QUIDDITCH.catchRange;
+      if (p.id === m.active) range += mods.catchBonus + (p.role === "keeper" ? mods.saveBonus : 0);
       if (d <= range && d < bd) {
         bd = d;
         best = p;
@@ -978,7 +1014,7 @@ function stunPlayer(m: QuidditchMatch, p: QPlayer, b: QBall): void {
   m.events.push({ type: "bludger", by: b.lastHitBy ?? -1, team: (b.team ?? 0), target: p.id });
 }
 
-function stepSnitch(m: QuidditchMatch, dt: number): void {
+function stepSnitch(m: QuidditchMatch, dt: number, mods: PlayerMods): void {
   const s = m.snitch;
   if (!s.active) {
     if (m.time >= QUIDDITCH.snitchSpawnAt) {
@@ -1006,7 +1042,8 @@ function stepSnitch(m: QuidditchMatch, dt: number): void {
   // תפיסה בידי מחפש
   for (const p of m.players) {
     if (p.role !== "seeker" || p.stun > 0) continue;
-    if (dist(p.pos, s.pos) <= QUIDDITCH.snitchCatchRange) {
+    const catchRange = QUIDDITCH.snitchCatchRange + (p.id === m.active ? mods.catchBonus : 0);
+    if (dist(p.pos, s.pos) <= catchRange) {
       catchSnitch(m, p);
       return;
     }
@@ -1032,11 +1069,14 @@ export type QuidditchInput = {
   cmd: FlightCommand;
   action?: boolean;
   switchPlayer?: boolean;
+  /** בונוסי המטאטא והדמות של השחקן */
+  mods?: PlayerMods;
 };
 
 export function stepQuidditch(m: QuidditchMatch, input: QuidditchInput, dt: number): void {
   if (m.phase === "ended") return;
   m.time += dt;
+  const mods = input.mods ?? DEFAULT_MODS;
 
   // טיימרים
   for (const p of m.players) {
@@ -1059,10 +1099,15 @@ export function stepQuidditch(m: QuidditchMatch, input: QuidditchInput, dt: numb
   // שחקן המשתמש
   const act = activePlayer(m);
   const userCmd = act.stun > 0 ? emptyCommand() : input.cmd;
-  stepPlayer(m.flight, userCmd, dt, QUIDDITCH.bounds);
+  stepPlayer(m.flight, userCmd, dt, QUIDDITCH.bounds, {
+    speedMult: mods.speedMult,
+    accelMult: mods.accelMult,
+    turnMult: mods.turnMult,
+    energyMult: mods.energyMult,
+  });
   syncFlightToEntity(m);
 
-  if (input.action && act.stun <= 0) playerAction(m);
+  if (input.action && act.stun <= 0) playerAction(m, mods);
 
   // AI לכל השאר
   for (const p of m.players) {
@@ -1071,9 +1116,9 @@ export function stepQuidditch(m: QuidditchMatch, input: QuidditchInput, dt: numb
   }
 
   // כדורים
-  stepQuaffle(m, dt);
+  stepQuaffle(m, dt, mods);
   stepBludgers(m, dt);
-  stepSnitch(m, dt);
+  stepSnitch(m, dt, mods);
 
   //החלפה אוטומטית לשחקן הקרוב לכדור
   if (m.phase === "playing") {

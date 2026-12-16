@@ -33,6 +33,17 @@ import { Hud } from "./ui/hud";
 import { Menus } from "./ui/menus";
 import { QuidditchHud } from "./ui/quidditchHud";
 import { v3 } from "./sim/math";
+import { loadProfile, saveProfile } from "./core/profile";
+import {
+  applyMatchReward,
+  buyBroom,
+  equipBroom,
+  getCharacter,
+  resolveMods,
+  selectCharacter,
+  type BroomId,
+  type CharacterId,
+} from "./sim/brooms";
 
 const canvas = document.getElementById("scene") as HTMLCanvasElement | null;
 const uiRoot = document.getElementById("ui");
@@ -61,6 +72,8 @@ const qView = new QuidditchView();
 stage.scene.add(qView.group);
 
 let settings: Settings = loadSettings();
+let profile = loadProfile();
+let userMods = resolveMods(profile);
 
 type AppState = "menu" | "playing" | "paused" | "finished";
 let state: AppState = "menu";
@@ -80,6 +93,19 @@ const menus = new Menus(
     onResume: () => resumeGame(),
     onRestart: () => startGame(world.mode),
     onMainMenu: () => goToMenu(),
+    onSelectCharacter: (id: CharacterId) => {
+      selectCharacter(profile, id);
+      saveProfile(profile);
+      refreshMenu();
+    },
+    onBuyBroom: (id: BroomId) => {
+      if (buyBroom(profile, id) === "bought") saveProfile(profile);
+      refreshMenu();
+    },
+    onEquipBroom: (id: BroomId) => {
+      if (equipBroom(profile, id)) saveProfile(profile);
+      refreshMenu();
+    },
   },
   settings,
   (next) => {
@@ -87,6 +113,11 @@ const menus = new Menus(
     saveSettings(settings);
   },
 );
+
+function refreshMenu(): void {
+  userMods = resolveMods(profile);
+  menus.showMain(loadBestSlalom(), loadDiscovered().length, profile);
+}
 
 function goToMenu(): void {
   state = "menu";
@@ -98,14 +129,16 @@ function goToMenu(): void {
   qView.setVisible(false);
   qHud.show(false);
   hud.show(false);
-  menus.showMain(loadBestSlalom(), loadDiscovered().length);
+  menus.showMain(loadBestSlalom(), loadDiscovered().length, profile);
 }
 
 function startGame(mode: GameMode): void {
   const discovered = loadDiscovered();
   const isQuidditch = mode === "quidditch";
+  userMods = resolveMods(profile);
   if (isQuidditch) {
-    match = createQuidditch((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+    const character = getCharacter(profile.character);
+    match = createQuidditch((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0, character.role);
     world = createWorld("free", null, discovered);
     world.mode = "quidditch";
     world.player = match.flight;
@@ -130,7 +163,9 @@ function startGame(mode: GameMode): void {
 
 function resumeGame(): void {
   state = "playing";
-  hud.show(true);
+  const isQuidditch = world.mode === "quidditch";
+  hud.show(!isQuidditch);
+  qHud.show(isQuidditch);
   input.requestLock();
 }
 
@@ -145,8 +180,13 @@ function finishGame(): void {
   state = "finished";
   input.releaseLock();
   if (world.mode === "slalom" && world.best !== null) saveBestSlalom(world.best);
-  if (world.mode === "quidditch") qHud.show(false);
-  menus.showResults(world, match);
+  let earned = 0;
+  if (world.mode === "quidditch" && match) {
+    earned = applyMatchReward(profile, match);
+    saveProfile(profile);
+    qHud.show(false);
+  }
+  menus.showResults(world, match, earned, profile.points);
 }
 
 input.setLockListener((locked) => {
@@ -284,6 +324,9 @@ if (import.meta.env.DEV) {
       get match() {
         return match;
       },
+      get profile() {
+        return profile;
+      },
     },
   });
 }
@@ -296,7 +339,7 @@ startLoop({
     if (match && world.mode === "quidditch") {
       stepQuidditch(
         match,
-        { cmd: { ...cmd, barrelRoll: false }, action: frame.action, switchPlayer: frame.switchPlayer },
+        { cmd: { ...cmd, barrelRoll: false }, action: frame.action, switchPlayer: frame.switchPlayer, mods: userMods },
         dt,
       );
       world.time = match.time;
@@ -304,7 +347,7 @@ startLoop({
       if (match.phase === "ended" && state === "playing") finishGame();
     } else {
       world.events.length = 0;
-      stepWorld(world, cmd, dt);
+      stepWorld(world, cmd, dt, userMods);
       handleEvents(world.events);
     }
   },
@@ -315,7 +358,7 @@ startLoop({
       const isQuidditch = world.mode === "quidditch" && match !== null;
       if (isQuidditch && match) {
         qView.update(match, clock);
-        if (state === "playing") qHud.update(match);
+        if (state === "playing") qHud.update(match, getCharacter(profile.character).name);
       } else {
         playerView.update(world.player, alpha, clock);
       }

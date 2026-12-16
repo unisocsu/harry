@@ -1,6 +1,6 @@
 import { FLIGHT, PITCH, SLALOM } from "./constants";
 import { checkRingPass, createSlalomCourse, createSlalomSpawn, type SlalomRing } from "./course";
-import { createPlayer, emptyCommand, PITCH_BOUNDS, stepPlayer, type FlightCommand, type PlayerState } from "./entities/player";
+import { createPlayer, emptyCommand, PITCH_BOUNDS, stepPlayer, type FlightCommand, type FlightMods, type PlayerState } from "./entities/player";
 import { LANDMARKS, nearestLandmark, type LandmarkId } from "./landmarks";
 import { clone, v3, type Vec3 } from "./math";
 import { FREE_BOUNDS } from "./terrain";
@@ -64,18 +64,18 @@ export function createWorld(
 }
 
 /** צעד סימולציה יחיד. כל השינוי בעולם קורה כאן. */
-export function stepWorld(world: World, cmd: FlightCommand, dt: number): void {
+export function stepWorld(world: World, cmd: FlightCommand, dt: number, mods?: FlightMods): void {
   const bounds = world.mode === "free" ? FREE_BOUNDS : PITCH_BOUNDS;
 
   if (world.finished) {
     // עדיין מאפשרים למטאטא לדעוך בעדינות מאחורי מסך הסיום
-    stepPlayer(world.player, emptyCommand(), dt, bounds);
+    stepPlayer(world.player, emptyCommand(), dt, bounds, mods);
     return;
   }
 
   if (world.started) world.time += dt;
 
-  const playerEvents = stepPlayer(world.player, cmd, dt, bounds);
+  const playerEvents = stepPlayer(world.player, cmd, dt, bounds, mods);
   for (const ev of playerEvents) {
     if (ev.type === "wall") {
       world.collisions++;

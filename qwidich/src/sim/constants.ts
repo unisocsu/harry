@@ -102,4 +102,5 @@ export const STORAGE_KEYS = {
   bestSlalom: "qwidich.best.slalom",
   settings: "qwidich.settings.v1",
   discovered: "qwidich.discovered.v1",
+  profile: "qwidich.profile.v1",
 } as const;
