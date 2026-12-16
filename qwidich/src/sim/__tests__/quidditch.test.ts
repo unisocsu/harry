@@ -16,9 +16,9 @@ const cmd0 = emptyCommand();
 /** מיקום הסניטש לפי הנוסחה בזמן t (לפני ה-clamp) */
 function snitchPosAt(t: number) {
   return v3(
-    Math.sin(t * 1.37) * 17 + Math.sin(t * 2.9 + 1.2) * 5,
-    12 + Math.sin(t * 1.71 + 0.6) * 5 + Math.sin(t * 3.3) * 2,
-    Math.cos(t * 1.13) * 28 + Math.sin(t * 2.3 + 2.1) * 6,
+    Math.sin(t * 1.37) * 9 + Math.sin(t * 2.9 + 1.2) * 3,
+    10 + Math.sin(t * 1.71 + 0.6) * 3.5 + Math.sin(t * 3.3) * 1.2,
+    Math.cos(t * 1.13) * 16 + Math.sin(t * 2.3 + 2.1) * 4,
   );
 }
 
@@ -167,12 +167,7 @@ describe("Quidditch match", () => {
     const sn = m.snitch;
     sn.active = true;
     // מיקום הסניטש לפי הנוסחה ב-time+dt
-    const t = m.time + STEP;
-    sn.pos = v3(
-      Math.sin(t * 1.37) * 17 + Math.sin(t * 2.9 + 1.2) * 5,
-      12 + Math.sin(t * 1.71 + 0.6) * 5 + Math.sin(t * 3.3) * 2,
-      Math.cos(t * 1.13) * 28 + Math.sin(t * 2.3 + 2.1) * 6,
-    );
+    sn.pos = snitchPosAt(m.time + STEP);
     seeker.pos = { ...sn.pos };
     seeker.vel = v3(0, 0, 0);
     stepQuidditch(m, { cmd: cmd0 }, STEP);
@@ -277,6 +272,56 @@ describe("Quidditch match", () => {
     expect(m.phase).toBe("ended");
     expect(m.snitchBy).toBe(seeker.id);
     expect(m.score[0]).toBe(150);
+  });
+
+  it("pressing E from lunge range (a few meters) catches the snitch", () => {
+    const m = createQuidditch(25, "seeker");
+    const seeker = activePlayer(m);
+    const rival = m.players.find((p) => p.team === 1 && p.role === "seeker")!;
+    parkEveryoneExcept(m, [seeker.id, rival.id]);
+    m.snitch.active = true;
+    m.snitch.pos = v3(0, 12, 0);
+    m.snitch.prevPos = v3(0, 12, 0);
+    m.flight.pos = v3(7, 12, 0);
+    m.flight.vel = v3(0, 0, 0);
+    seeker.pos = v3(7, 12, 0);
+    rival.pos = v3(0, 12, 20);
+    rival.vel = v3(0, 0, 0);
+    stepQuidditch(m, { cmd: cmd0, action: true }, STEP);
+    expect(m.phase).toBe("ended");
+    expect(m.snitchBy).toBe(seeker.id);
+    expect(seeker.pos.x).toBeCloseTo(0, 5);
+    expect(seeker.pos.z).toBeCloseTo(0, 5);
+  });
+
+  it("if the rival seeker is closer, E gives the snitch to the rival even from lunge range", () => {
+    const m = createQuidditch(26, "seeker");
+    const seeker = activePlayer(m);
+    const rival = m.players.find((p) => p.team === 1 && p.role === "seeker")!;
+    parkEveryoneExcept(m, [seeker.id, rival.id]);
+    m.snitch.active = true;
+    m.snitch.pos = v3(0, 12, 0);
+    m.snitch.prevPos = v3(0, 12, 0);
+    m.flight.pos = v3(8, 12, 0);
+    m.flight.vel = v3(0, 0, 0);
+    seeker.pos = v3(8, 12, 0);
+    rival.pos = v3(5, 12, 0);
+    rival.vel = v3(0, 0, 0);
+    stepQuidditch(m, { cmd: cmd0, action: true }, STEP);
+    expect(m.phase).toBe("ended");
+    expect(m.snitchBy).toBe(rival.id);
+    expect(m.score[1]).toBe(150);
+  });
+
+  it("the snitch moves slowly enough for a seeker to chase it", () => {
+    const m = createQuidditch(27);
+    m.time = 30;
+    m.snitch.active = true;
+    for (let i = 0; i < 120; i++) stepQuidditch(m, { cmd: cmd0, switchPlayer: false }, STEP);
+    const speed = Math.hypot(m.snitch.vel.x, m.snitch.vel.y, m.snitch.vel.z);
+    expect(speed).toBeLessThan(QUIDDITCH.speedSeeker);
+    expect(m.snitch.pos.y).toBeGreaterThanOrEqual(4);
+    expect(m.snitch.pos.y).toBeLessThanOrEqual(20);
   });
 
   it("runs a full simulated passage without errors and keeps everyone on the pitch", () => {

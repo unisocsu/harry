@@ -100,7 +100,10 @@ export const QUIDDITCH = {
   stunTime: 1.45,
   // סניטש
   snitchSpawnAt: 8,
-  snitchCatchRange: 2.1,
+  /** טווח תפיסה אוטומטית של מחפשי AI */
+  snitchCatchRange: 3.4,
+  /** טווח נדיב ללחיצת E של השחקן — זינוק אל הסניטש */
+  snitchLungeRange: 9,
   // החלפת שחקן
   switchCooldown: 0.35,
   autoSwitchEvery: 2.2,
@@ -528,12 +531,18 @@ function attemptSnitchCatch(m: QuidditchMatch, p: QPlayer, mods: PlayerMods): bo
   const s = m.snitch;
   if (!s.active) return false;
   const d = dist(p.pos, s.pos);
-  if (d > QUIDDITCH.snitchCatchRange + mods.catchBonus) return false;
+  // טווח נדיב ללחיצת E — מספיק להתקרב ואפשר "לזנק" אל הסניטש
+  if (d > QUIDDITCH.snitchLungeRange + mods.catchBonus) return false;
   const rival = m.players.find((q) => q.role === "seeker" && q.team !== p.team);
   if (rival && dist(rival.pos, s.pos) < d) {
     catchSnitch(m, rival);
     return true;
   }
+  // זינוק אל הסניטש לפני התפיסה
+  m.flight.pos = clone(s.pos);
+  m.flight.prevPos = clone(s.pos);
+  m.flight.vel = v3(0, 0, 0);
+  syncFlightToEntity(m);
   catchSnitch(m, p);
   return true;
 }
@@ -1067,18 +1076,18 @@ function stepSnitch(m: QuidditchMatch, dt: number, mods: PlayerMods): void {
     return;
   }
   s.spin += dt * 22;
-  // תנועה פראית אך חלקה בתוך המגרש
+  // תנועה פראית אך חלקה בתוך המגרש — איטית מספיק כדי שאפשר יהיה להשיג אותה
   const t = m.time;
-  const speedScale = 1 + Math.min(t, 120) / 120; // מואץ בהדרגה
-  const nx = Math.sin(t * 1.37) * 17 + Math.sin(t * 2.9 + 1.2) * 5;
-  const ny = 12 + Math.sin(t * 1.71 + 0.6) * 5 + Math.sin(t * 3.3) * 2;
-  const nz = Math.cos(t * 1.13) * 28 + Math.sin(t * 2.3 + 2.1) * 6;
+  const speedScale = 1 + Math.min(t, 120) / 240; // מואץ בהדרגה (עד פי 1.5)
+  const nx = Math.sin(t * 1.37) * 9 + Math.sin(t * 2.9 + 1.2) * 3;
+  const ny = 10 + Math.sin(t * 1.71 + 0.6) * 3.5 + Math.sin(t * 3.3) * 1.2;
+  const nz = Math.cos(t * 1.13) * 16 + Math.sin(t * 2.3 + 2.1) * 4;
   // נגזרת אנליטית → מהירות
-  const vx = (Math.cos(t * 1.37) * 1.37 * 17 + Math.cos(t * 2.9 + 1.2) * 2.9 * 5) * speedScale * 0.55;
-  const vy = (Math.cos(t * 1.71 + 0.6) * 1.71 * 5 + Math.cos(t * 3.3) * 3.3 * 2) * speedScale * 0.55;
-  const vz = (-Math.sin(t * 1.13) * 1.13 * 28 + Math.cos(t * 2.3 + 2.1) * 2.3 * 6) * speedScale * 0.55;
+  const vx = (Math.cos(t * 1.37) * 1.37 * 9 + Math.cos(t * 2.9 + 1.2) * 2.9 * 3) * speedScale * 0.32;
+  const vy = (Math.cos(t * 1.71 + 0.6) * 1.71 * 3.5 + Math.cos(t * 3.3) * 3.3 * 1.2) * speedScale * 0.32;
+  const vz = (-Math.sin(t * 1.13) * 1.13 * 16 + Math.cos(t * 2.3 + 2.1) * 2.3 * 4) * speedScale * 0.32;
   s.prevPos = clone(s.pos);
-  s.pos = v3(clamp(nx, -24, 24), clamp(ny, 4, 24), clamp(nz, -40, 40));
+  s.pos = v3(clamp(nx, -18, 18), clamp(ny, 4, 20), clamp(nz, -30, 30));
   s.vel = v3(vx, vy, vz);
 
   // תפיסה: המחפש שנשלט בידי השחקן תופס רק בלחיצת E; שאר המחפשים (AI) תופסים אוטומטית
@@ -1244,10 +1253,10 @@ export function quidditchStatus(m: QuidditchMatch): string {
       const d = dist(act.pos, m.snitch.pos);
       const rival = m.players.find((p) => p.role === "seeker" && p.team !== act.team);
       const rivalCloser = rival !== undefined && dist(rival.pos, m.snitch.pos) < d;
-      if (d <= QUIDDITCH.snitchCatchRange + 0.6) {
+      if (d <= QUIDDITCH.snitchLungeRange + 0.6) {
         return rivalCloser ? "המחפש היריב קרוב יותר! הזדרזו!" : "לחצו E לתפיסת הסניטש!";
       }
-      if (d <= 12) return "הסניטש ממש כאן — התקרבו ולחצו E לתפיסה!";
+      if (d <= 28) return `הסניטש במרחק ${Math.round(d)} מ׳ — טוסו אליו ולחצו E!`;
     }
     return "הסניטש באוויר!";
   }
