@@ -1155,7 +1155,8 @@ export function stepQuidditch(m: QuidditchMatch, input: QuidditchInput, dt: numb
   syncFlightToEntity(m);
 
   if (input.action && act.stun <= 0) playerAction(m, mods);
-  if (m.phase === "ended") return;
+  // אם השחקן תפס את הסניטש בלחיצת E — המשחק נגמר, אין טעם להמשיך בצעד
+  if (m.snitchBy !== null) return;
 
   // AI לכל השאר
   for (const p of m.players) {
