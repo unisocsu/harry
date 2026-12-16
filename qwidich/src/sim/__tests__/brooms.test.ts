@@ -36,7 +36,7 @@ describe("חנות מטאטאים ודמויות", () => {
     expect(ids.size).toBe(CHARACTERS.length);
   });
 
-  it("פרופיל ברירת מחדל מחזיק רק את הקומט עם 0 נקודות", () => {
+  it("פרופיל ברירת מחדל מחזיק רק את השביט 260 עם 0 נקודות", () => {
     const p = defaultProfile();
     expect(p.points).toBe(0);
     expect(p.ownedBrooms).toEqual(["comet"]);

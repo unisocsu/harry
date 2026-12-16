@@ -29,7 +29,7 @@ export type Character = {
 export const BROOMS: Broom[] = [
   {
     id: "comet",
-    name: "קומט 260",
+    name: "שביט 260",
     desc: "מטאטא בית הספר. אמין, יציב, לא מהיר במיוחד.",
     price: 0,
     color: 0x8a6a3a,
@@ -53,7 +53,7 @@ export const BROOMS: Broom[] = [
   },
   {
     id: "firebolt",
-    name: "פיירבולט",
+    name: "אש המחץ",
     desc: "המטאטא המהיר בעולם. כמעט בלתי אפשרי לעקוב אחריו.",
     price: 600,
     color: 0xd9532f,
