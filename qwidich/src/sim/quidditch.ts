@@ -107,10 +107,28 @@ export const QUIDDITCH = {
   autoSwitchGrace: 4,
 } as const;
 
+/** שמות ברירת המחדל של השחקנים בכל קבוצה (לפי תפקיד וסלוט) */
+const TEAM_ROSTERS: Record<Team, Record<Role, string[]>> = {
+  0: {
+    chaser: ["הרמיוני גריינג׳ר", "ג׳יני ויזלי", "אנג׳לינה ג׳ונסון"],
+    beater: ["פרד ויזלי", "ג׳ורג׳ ויזלי"],
+    keeper: ["אוליבר ווד"],
+    seeker: ["הארי פוטר"],
+  },
+  1: {
+    chaser: ["מרקוס פלינט", "אדריאן פיוסי", "גרהאם מונטגיו"],
+    beater: ["וינסנט קראב", "גרגורי גויל"],
+    keeper: ["מיילס בלטשלי"],
+    seeker: ["דראקו מלפוי"],
+  },
+};
+
 export type QPlayer = {
   id: number;
   team: Team;
   role: Role;
+  /** שם השחקן (לדוגמה: הארי פוטר, אוליבר ווד, פרד וג׳ורג׳ ויזלי) */
+  name: string;
   /** מקום בקבוצה (לפיזור) */
   slot: number;
   pos: Vec3;
@@ -236,10 +254,12 @@ function homeFor(team: Team, role: Role, slot: number): Vec3 {
 
 function makePlayer(id: number, team: Team, role: Role, slot: number): QPlayer {
   const home = homeFor(team, role, slot);
+  const name = TEAM_ROSTERS[team][role][slot] ?? ROLE_NAMES[role];
   return {
     id,
     team,
     role,
+    name,
     slot,
     home,
     pos: clone(home),
@@ -253,7 +273,11 @@ function makePlayer(id: number, team: Team, role: Role, slot: number): QPlayer {
   };
 }
 
-export function createQuidditch(seed = 20260616, startRole: Role = "chaser"): QuidditchMatch {
+export function createQuidditch(
+  seed = 20260616,
+  startRole: Role = "seeker",
+  activeName?: string,
+): QuidditchMatch {
   const players: QPlayer[] = [];
   const roles: Role[] = ["chaser", "chaser", "chaser", "beater", "beater", "keeper", "seeker"];
   const slots: Record<Role, number> = { chaser: 0, beater: 0, keeper: 0, seeker: 0 };
@@ -263,11 +287,9 @@ export function createQuidditch(seed = 20260616, startRole: Role = "chaser"): Qu
       players.push(makePlayer(players.length, team, role, slot));
     }
   }
-  // השחקן מתחיל בתפקיד של הדמות שנבחרה (ברירת מחדל: המרדף המרכזי)
-  const active =
-    startRole === "chaser"
-      ? 1
-      : (players.find((p) => p.team === 0 && p.role === startRole)?.id ?? 1);
+  // השחקן מתחיל בתפקיד של הדמות שנבחרה (ברירת מחדל: המחפש — הארי פוטר)
+  const active = players.find((p) => p.team === 0 && p.role === startRole)?.id ?? 6;
+  if (activeName) players[active]!.name = activeName;
   const flight = createPlayer(players[active]!.home, 0);
   flight.pos.y = 5;
 

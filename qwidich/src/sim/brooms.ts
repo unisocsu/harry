@@ -5,7 +5,7 @@
 import { DEFAULT_MODS, type PlayerMods, type Role } from "./quidditch";
 
 export type BroomId = "comet" | "nimbus2000" | "nimbus2001" | "firebolt";
-export type CharacterId = "harry" | "hermione" | "ron" | "ginny" | "fred" | "oliver";
+export type CharacterId = "harry" | "hermione" | "ron" | "ginny" | "fred" | "george" | "oliver";
 
 export type Broom = {
   id: BroomId;
@@ -61,6 +61,7 @@ export const BROOMS: Broom[] = [
   },
 ];
 
+/** ברירת המחדל של גריפינדור: הארי (מחפש), אוליבר ווד (שומר), פרד וג׳ורג׳ ויזלי (חובטים) */
 export const CHARACTERS: Character[] = [
   {
     id: "harry",
@@ -72,31 +73,13 @@ export const CHARACTERS: Character[] = [
     mods: { catchBonus: 0.6 },
   },
   {
-    id: "hermione",
-    name: "הרמיוני גריינג׳ר",
-    role: "chaser",
-    perkName: "דיוק מושלם",
-    perkDesc: "פספוס בעיטות קטן ב־35%",
-    color: 0x6a3f9e,
-    mods: { shootAccuracy: 0.65 },
-  },
-  {
-    id: "ron",
-    name: "רון ויזלי",
+    id: "oliver",
+    name: "אוליבר ווד",
     role: "keeper",
-    perkName: "רפלקסים",
-    perkDesc: "טווח ההצלה של השומר +0.7 מ׳",
-    color: 0xc26a2b,
-    mods: { saveBonus: 0.7 },
-  },
-  {
-    id: "ginny",
-    name: "ג׳יני ויזלי",
-    role: "chaser",
-    perkName: "זריזות",
-    perkDesc: "מהירות טיסה +8% ופנייה חדה יותר",
-    color: 0xb3452f,
-    mods: { speedMult: 1.08, turnMult: 1.06 },
+    perkName: "מנהיג",
+    perkDesc: "התחדשות אנרגיה +25% וחטיפה מהירה ב־25%",
+    color: 0x2f5d9e,
+    mods: { energyMult: 1.25, stealCooldownMult: 0.75 },
   },
   {
     id: "fred",
@@ -108,13 +91,40 @@ export const CHARACTERS: Character[] = [
     mods: { bludgerRangeBonus: 0.8 },
   },
   {
-    id: "oliver",
-    name: "אוליבר ווד",
+    id: "george",
+    name: "ג׳ורג׳ ויזלי",
+    role: "beater",
+    perkName: "אחים לתפארת",
+    perkDesc: "טווח חבטת בלודג׳ר +0.5 מ׳ ומהירות טיסה +5%",
+    color: 0xc0562b,
+    mods: { bludgerRangeBonus: 0.5, speedMult: 1.05 },
+  },
+  {
+    id: "hermione",
+    name: "הרמיוני גריינג׳ר",
+    role: "chaser",
+    perkName: "דיוק מושלם",
+    perkDesc: "פספוס בעיטות קטן ב־35%",
+    color: 0x6a3f9e,
+    mods: { shootAccuracy: 0.65 },
+  },
+  {
+    id: "ginny",
+    name: "ג׳יני ויזלי",
+    role: "chaser",
+    perkName: "זריזות",
+    perkDesc: "מהירות טיסה +8% ופנייה חדה יותר",
+    color: 0xb3452f,
+    mods: { speedMult: 1.08, turnMult: 1.06 },
+  },
+  {
+    id: "ron",
+    name: "רון ויזלי",
     role: "keeper",
-    perkName: "מנהיג",
-    perkDesc: "התחדשות אנרגיה +25% וחטיפה מהירה ב־25%",
-    color: 0x2f5d9e,
-    mods: { energyMult: 1.25, stealCooldownMult: 0.75 },
+    perkName: "רפלקסים",
+    perkDesc: "טווח ההצלה של השומר +0.7 מ׳",
+    color: 0xc26a2b,
+    mods: { saveBonus: 0.7 },
   },
 ];
 

@@ -17,6 +17,7 @@ import {
 } from "../brooms";
 import { DEFAULT_MODS, activePlayer, createQuidditch } from "../quidditch";
 
+
 function richProfile(points: number): Profile {
   return { ...defaultProfile(), points };
 }
@@ -138,5 +139,30 @@ describe("חנות מטאטאים ודמויות", () => {
 
   it("getBroom מחזיר ברירת מחדל למזהה לא מוכר", () => {
     expect(getBroom("missing" as BroomId).id).toBe("comet");
+  });
+
+  it("ג׳ורג׳ ויזלי נוסף כחובט לצד פרד", () => {
+    expect(getCharacter("george").role).toBe("beater");
+    expect(getCharacter("fred").role).toBe("beater");
+    expect(getCharacter("oliver").role).toBe("keeper");
+    expect(getCharacter("harry").role).toBe("seeker");
+  });
+
+  it("ברירת המחדל: הארי מחפש, אוליבר ווד שומר, פרד וג׳ורג׳ חובטים", () => {
+    const m = createQuidditch(11);
+    const g = m.players.filter((p) => p.team === 0);
+    expect(activePlayer(m).role).toBe("seeker");
+    expect(activePlayer(m).name).toBe("הארי פוטר");
+    expect(g.find((p) => p.role === "keeper")?.name).toBe("אוליבר ווד");
+    expect(g.filter((p) => p.role === "beater").map((p) => p.name)).toEqual(["פרד ויזלי", "ג׳ורג׳ ויזלי"]);
+  });
+
+  it("הדמות הנבחרת מקבלת את המקום שלה בהרכב", () => {
+    const asGeorge = createQuidditch(12, "beater", "ג׳ורג׳ ויזלי");
+    expect(activePlayer(asGeorge).role).toBe("beater");
+    expect(activePlayer(asGeorge).name).toBe("ג׳ורג׳ ויזלי");
+    const asRon = createQuidditch(12, "keeper", "רון ויזלי");
+    expect(asRon.players.find((p) => p.team === 0 && p.role === "keeper")?.name).toBe("רון ויזלי");
+    expect(activePlayer(asRon).name).toBe("רון ויזלי");
   });
 });

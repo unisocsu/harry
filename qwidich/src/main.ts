@@ -138,7 +138,11 @@ function startGame(mode: GameMode): void {
   userMods = resolveMods(profile);
   if (isQuidditch) {
     const character = getCharacter(profile.character);
-    match = createQuidditch((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0, character.role);
+    match = createQuidditch(
+      (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0,
+      character.role,
+      character.name,
+    );
     world = createWorld("free", null, discovered);
     world.mode = "quidditch";
     world.player = match.flight;
@@ -358,7 +362,7 @@ startLoop({
       const isQuidditch = world.mode === "quidditch" && match !== null;
       if (isQuidditch && match) {
         qView.update(match, clock);
-        if (state === "playing") qHud.update(match, getCharacter(profile.character).name);
+        if (state === "playing") qHud.update(match);
       } else {
         playerView.update(world.player, alpha, clock);
       }

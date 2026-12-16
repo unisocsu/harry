@@ -42,7 +42,7 @@ describe("Quidditch match", () => {
   });
 
   it("lets a chaser pick up the loose quaffle", () => {
-    const m = createQuidditch(2);
+    const m = createQuidditch(2, "chaser");
     parkEveryoneExcept(m, [1]);
     m.players[1]!.pos = v3(0, 5.5, -1);
     m.flight.pos = v3(0, 5.5, -1);
@@ -151,7 +151,7 @@ describe("Quidditch match", () => {
   });
 
   it("snitch catch scores 150 and ends the match", () => {
-    const m = createQuidditch(8);
+    const m = createQuidditch(8, "chaser");
     const seeker = m.players.find((p) => p.team === 0 && p.role === "seeker")!;
     parkEveryoneExcept(m, [seeker.id]);
     m.time = 20;
