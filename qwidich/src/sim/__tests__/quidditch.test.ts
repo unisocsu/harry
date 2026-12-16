@@ -13,6 +13,15 @@ import {
 const STEP = 1 / 60;
 const cmd0 = emptyCommand();
 
+/** מיקום הסניטש לפי הנוסחה בזמן t (לפני ה-clamp) */
+function snitchPosAt(t: number) {
+  return v3(
+    Math.sin(t * 1.37) * 17 + Math.sin(t * 2.9 + 1.2) * 5,
+    12 + Math.sin(t * 1.71 + 0.6) * 5 + Math.sin(t * 3.3) * 2,
+    Math.cos(t * 1.13) * 28 + Math.sin(t * 2.3 + 2.1) * 6,
+  );
+}
+
 /** מרחיק שחקנים לא רצויים כדי לבדוד מכניקה מסוימת */
 function parkEveryoneExcept(m: QuidditchMatch, keep: number[]): void {
   for (const p of m.players) {
@@ -177,6 +186,97 @@ describe("Quidditch match", () => {
     stepQuidditch(m, { cmd: { ...cmd0, throttle: 1 } }, STEP);
     expect(m.score).toEqual(snapshot.score);
     expect(m.time).toBe(snapshot.time);
+  });
+
+  it("seeker catches the snitch by pressing E when close (not automatically)", () => {
+    const m = createQuidditch(21, "seeker");
+    const seeker = activePlayer(m);
+    const rival = m.players.find((p) => p.team === 1 && p.role === "seeker")!;
+    parkEveryoneExcept(m, [seeker.id, rival.id]);
+    m.time = 20;
+    m.snitch.active = true;
+    const target = snitchPosAt(20 + STEP);
+    m.snitch.pos = { ...target };
+    m.snitch.prevPos = { ...target };
+    rival.pos = v3(target.x + 2, target.y, target.z);
+    rival.vel = v3(0, 0, 0);
+    m.flight.pos = { ...target };
+    m.flight.vel = v3(0, 0, 0);
+    seeker.pos = { ...target };
+
+    // בלי E — לא נתפס אוטומטית
+    stepQuidditch(m, { cmd: cmd0 }, STEP);
+    expect(m.phase).toBe("playing");
+
+    // עם E — נתפס מיד
+    stepQuidditch(m, { cmd: cmd0, action: true }, STEP);
+    expect(m.phase).toBe("ended");
+    expect(m.score[0]).toBe(150);
+    expect(m.snitchBy).toBe(seeker.id);
+    expect(m.winner).toBe(0);
+  });
+
+  it("pressing E far from the snitch does not catch it", () => {
+    const m = createQuidditch(22, "seeker");
+    const seeker = activePlayer(m);
+    const rival = m.players.find((p) => p.team === 1 && p.role === "seeker")!;
+    parkEveryoneExcept(m, [seeker.id, rival.id]);
+    m.snitch.active = true;
+    m.snitch.pos = v3(0, 12, 0);
+    m.snitch.prevPos = v3(0, 12, 0);
+    m.flight.pos = v3(12, 12, 0);
+    m.flight.vel = v3(0, 0, 0);
+    seeker.pos = v3(12, 12, 0);
+    stepQuidditch(m, { cmd: cmd0, action: true }, STEP);
+    expect(m.phase).toBe("playing");
+    expect(m.score).toEqual([0, 0]);
+  });
+
+  it("if the rival seeker is closer, pressing E gives the snitch to the rival", () => {
+    const m = createQuidditch(23, "seeker");
+    const seeker = activePlayer(m);
+    const rival = m.players.find((p) => p.team === 1 && p.role === "seeker")!;
+    parkEveryoneExcept(m, [seeker.id, rival.id]);
+    m.snitch.active = true;
+    m.snitch.pos = v3(0, 12, 0);
+    m.snitch.prevPos = v3(0, 12, 0);
+    m.flight.pos = v3(2, 12, 0);
+    m.flight.vel = v3(0, 0, 0);
+    seeker.pos = v3(2, 12, 0);
+    rival.pos = v3(0.5, 12, 0);
+    rival.vel = v3(0, 0, 0);
+    stepQuidditch(m, { cmd: cmd0, action: true }, STEP);
+    expect(m.phase).toBe("ended");
+    expect(m.snitchBy).toBe(rival.id);
+    expect(m.score[1]).toBe(150);
+    expect(m.score[0]).toBe(0);
+  });
+
+  it("AI seeker gives priority to the user's seeker when the user is closer", () => {
+    const m = createQuidditch(24, "seeker");
+    const seeker = activePlayer(m);
+    const rival = m.players.find((p) => p.team === 1 && p.role === "seeker")!;
+    parkEveryoneExcept(m, [seeker.id, rival.id]);
+    m.time = 20;
+    m.snitch.active = true;
+    const target = snitchPosAt(20 + STEP);
+    m.snitch.pos = { ...target };
+    m.snitch.prevPos = { ...target };
+    m.flight.pos = { ...target };
+    m.flight.vel = v3(0, 0, 0);
+    seeker.pos = { ...target };
+    rival.pos = v3(target.x + 2, target.y, target.z);
+    rival.vel = v3(0, 0, 0);
+
+    // המחפש היריב בתוך הטווח אך רחוק יותר — הוא לא תופס אוטומטית
+    stepQuidditch(m, { cmd: cmd0 }, STEP);
+    expect(m.phase).toBe("playing");
+
+    // השחקן לוחץ E ותופס
+    stepQuidditch(m, { cmd: cmd0, action: true }, STEP);
+    expect(m.phase).toBe("ended");
+    expect(m.snitchBy).toBe(seeker.id);
+    expect(m.score[0]).toBe(150);
   });
 
   it("runs a full simulated passage without errors and keeps everyone on the pitch", () => {

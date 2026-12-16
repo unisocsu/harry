@@ -515,7 +515,27 @@ function playerAction(m: QuidditchMatch, mods: PlayerMods): void {
     }
   } else if (p.role === "beater") {
     hitBludger(m, p, mods.bludgerRangeBonus);
+  } else if (p.role === "seeker") {
+    attemptSnitchCatch(m, p, mods);
   }
+}
+
+/**
+ * ניסיון תפיסת סניטש בלחיצת E.
+ * אם המחפש שלך לא רחוק מהסניטש — תופס תמיד, אלא אם המחפש השני קרוב יותר (ואז הוא תופס).
+ */
+function attemptSnitchCatch(m: QuidditchMatch, p: QPlayer, mods: PlayerMods): boolean {
+  const s = m.snitch;
+  if (!s.active) return false;
+  const d = dist(p.pos, s.pos);
+  if (d > QUIDDITCH.snitchCatchRange + mods.catchBonus) return false;
+  const rival = m.players.find((q) => q.role === "seeker" && q.team !== p.team);
+  if (rival && dist(rival.pos, s.pos) < d) {
+    catchSnitch(m, rival);
+    return true;
+  }
+  catchSnitch(m, p);
+  return true;
 }
 
 /** ===== AI ===== */
@@ -1061,14 +1081,19 @@ function stepSnitch(m: QuidditchMatch, dt: number, mods: PlayerMods): void {
   s.pos = v3(clamp(nx, -24, 24), clamp(ny, 4, 24), clamp(nz, -40, 40));
   s.vel = v3(vx, vy, vz);
 
-  // תפיסה בידי מחפש
+  // תפיסה: המחפש שנשלט בידי השחקן תופס רק בלחיצת E; שאר המחפשים (AI) תופסים אוטומטית
+  const active = activePlayer(m);
+  const userSeeker = active.role === "seeker" && active.stun <= 0 ? active : null;
+  const userDist = userSeeker ? dist(userSeeker.pos, s.pos) : Infinity;
+  const userRange = QUIDDITCH.snitchCatchRange + mods.catchBonus;
   for (const p of m.players) {
-    if (p.role !== "seeker" || p.stun > 0) continue;
-    const catchRange = QUIDDITCH.snitchCatchRange + (p.id === m.active ? mods.catchBonus : 0);
-    if (dist(p.pos, s.pos) <= catchRange) {
-      catchSnitch(m, p);
-      return;
-    }
+    if (p.role !== "seeker" || p.stun > 0 || p.id === m.active) continue;
+    const d = dist(p.pos, s.pos);
+    if (d > QUIDDITCH.snitchCatchRange) continue;
+    // אם המחפש של השחקן קרוב יותר (ובטווח) — לו יש קדימות ללחיצת E
+    if (userSeeker && userSeeker.team !== p.team && userDist <= userRange && userDist <= d) continue;
+    catchSnitch(m, p);
+    return;
   }
 }
 
@@ -1130,6 +1155,7 @@ export function stepQuidditch(m: QuidditchMatch, input: QuidditchInput, dt: numb
   syncFlightToEntity(m);
 
   if (input.action && act.stun <= 0) playerAction(m, mods);
+  if (m.phase === "ended") return;
 
   // AI לכל השאר
   for (const p of m.players) {
@@ -1211,7 +1237,19 @@ export function quidditchCameraTarget(m: QuidditchMatch): Vec3 {
 /** תווית קצרה למצב המשחק */
 export function quidditchStatus(m: QuidditchMatch): string {
   if (m.phase === "ended") return "המשחק הסתיים";
-  if (m.snitch.active) return "הסניטש באוויר!";
+  if (m.snitch.active) {
+    const act = activePlayer(m);
+    if (act.role === "seeker") {
+      const d = dist(act.pos, m.snitch.pos);
+      const rival = m.players.find((p) => p.role === "seeker" && p.team !== act.team);
+      const rivalCloser = rival !== undefined && dist(rival.pos, m.snitch.pos) < d;
+      if (d <= QUIDDITCH.snitchCatchRange + 0.6) {
+        return rivalCloser ? "המחפש היריב קרוב יותר! הזדרזו!" : "לחצו E לתפיסת הסניטש!";
+      }
+      if (d <= 12) return "הסניטש ממש כאן — התקרבו ולחצו E לתפיסה!";
+    }
+    return "הסניטש באוויר!";
+  }
   if (m.quaffle.owner === null && !m.quaffle.shot) return "קוואפל חופשי";
   if (m.quaffle.shot) return "בעיטה לשער!";
   if (m.quaffle.owner !== null) {

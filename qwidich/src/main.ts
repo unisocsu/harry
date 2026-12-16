@@ -297,10 +297,12 @@ function handleQuidditchEvents(): void {
         qHud.toast("פגיעת בלודג׳ר!", 1500);
         break;
       }
-      case "snitch":
+      case "snitch": {
+        const catcher = m.players[ev.by];
         fx.burst(m.snitch.pos, 0xffd166, 56, 13);
-        qHud.toast(`הסניטש נתפס! +${ev.points} ל${TEAM_NAMES[ev.team]}`, 2800);
+        qHud.toast(`${catcher?.name ?? "המחפש"} תופס את הסניטש! +${ev.points} ל${TEAM_NAMES[ev.team]}`, 2800);
         break;
+      }
       case "end":
         finishGame();
         break;

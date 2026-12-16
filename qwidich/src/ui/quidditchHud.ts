@@ -82,6 +82,6 @@ export class QuidditchHud {
     this.role.textContent = `אתה: ${act.name} · ${ROLE_NAMES[act.role]} · ${TEAM_NAMES[act.team]}`;
     this.status.textContent = quidditchStatus(m);
     this.hint.textContent =
-      "W/S האצה · A/D פנייה · עכבר כיוון · Space/Shift גובה · Shift כפול בוסט · E פעולה (בעיטה/מסירה/ניסיון חטיפה/חביטת בלודג'ר) · F החלפת שחקן · C מצלמת כדור · Esc השהיה";
+      "W/S האצה · A/D פנייה · עכבר כיוון · Space/Shift גובה · Shift כפול בוסט · E פעולה (בעיטה/מסירה/חטיפה/חביטת בלודג'ר/תפיסת סניטש כשמתקרבים) · F החלפת שחקן · C מצלמת כדור · Esc השהיה";
   }
 }
