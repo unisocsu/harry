@@ -20,8 +20,19 @@ import { RingsView } from "./render/rings";
 import { PlayerView } from "./render/broom";
 import { CameraRig } from "./render/camera";
 import { Fx } from "./render/fx";
+import { QuidditchView } from "./render/quidditch";
+import {
+  QUIDDITCH,
+  TEAM_NAMES,
+  createQuidditch,
+  stepQuidditch,
+  quidditchCameraTarget,
+  type QuidditchMatch,
+} from "./sim/quidditch";
 import { Hud } from "./ui/hud";
 import { Menus } from "./ui/menus";
+import { QuidditchHud } from "./ui/quidditchHud";
+import { v3 } from "./sim/math";
 
 const canvas = document.getElementById("scene") as HTMLCanvasElement | null;
 const uiRoot = document.getElementById("ui");
@@ -46,16 +57,21 @@ const fx = new Fx(stage.scene, stage.camera);
 
 const input = new Input(canvas);
 
+const qView = new QuidditchView();
+stage.scene.add(qView.group);
+
 let settings: Settings = loadSettings();
 
 type AppState = "menu" | "playing" | "paused" | "finished";
 let state: AppState = "menu";
 let world: World = createWorld("slalom", loadBestSlalom());
+let match: QuidditchMatch | null = null;
 let ballCam = false;
 let clock = 0;
 
 const hud = new Hud(uiRoot);
 hud.show(false);
+const qHud = new QuidditchHud(uiRoot);
 
 const menus = new Menus(
   uiRoot,
@@ -74,27 +90,41 @@ const menus = new Menus(
 
 function goToMenu(): void {
   state = "menu";
+  match = null;
   input.releaseLock();
   rings.setVisible(false);
   if (cage) cage.visible = false;
   playerView.setVisible(false);
+  qView.setVisible(false);
+  qHud.show(false);
   hud.show(false);
   menus.showMain(loadBestSlalom(), loadDiscovered().length);
 }
 
 function startGame(mode: GameMode): void {
   const discovered = loadDiscovered();
-  world = createWorld(mode, mode === "slalom" ? loadBestSlalom() : null, discovered);
+  const isQuidditch = mode === "quidditch";
+  if (isQuidditch) {
+    match = createQuidditch((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+    world = createWorld("free", null, discovered);
+    world.mode = "quidditch";
+    world.player = match.flight;
+  } else {
+    match = null;
+    world = createWorld(mode, mode === "slalom" ? loadBestSlalom() : null, discovered);
+  }
   if (cage) cage.visible = mode === "slalom";
   worldView.resetDiscovered(discovered);
   rings.setVisible(mode === "slalom");
-  playerView.setVisible(true);
-  playerView.snap(world.player);
+  qView.setVisible(isQuidditch);
+  playerView.setVisible(!isQuidditch);
+  if (!isQuidditch) playerView.snap(world.player);
   cameraRig.reset(world.player);
   ballCam = false;
   state = "playing";
   menus.hide();
-  hud.show(true);
+  hud.show(!isQuidditch);
+  qHud.show(isQuidditch);
   input.requestLock();
 }
 
@@ -115,7 +145,8 @@ function finishGame(): void {
   state = "finished";
   input.releaseLock();
   if (world.mode === "slalom" && world.best !== null) saveBestSlalom(world.best);
-  menus.showResults(world);
+  if (world.mode === "quidditch") qHud.show(false);
+  menus.showResults(world, match);
 }
 
 input.setLockListener((locked) => {
@@ -190,6 +221,52 @@ function handleEvents(events: SimEvent[]): void {
   world.events.length = 0;
 }
 
+function handleQuidditchEvents(): void {
+  if (!match) return;
+  const m = match;
+  for (const ev of m.events) {
+    switch (ev.type) {
+      case "goal": {
+        const z = (ev.team === 0 ? 1 : -1) * QUIDDITCH.goalZ;
+        fx.burst(v3(0, 5, z), ev.team === 0 ? 0xffd166 : 0x7dffb0, 42, 11);
+        qHud.toast(`שער! ${TEAM_NAMES[ev.team]} +${ev.points}`, 2300);
+        break;
+      }
+      case "save": {
+        const k = m.players[ev.by];
+        if (k) fx.burst(k.pos, 0x8ec5ff, 18, 6);
+        qHud.toast("הצלה!", 1500);
+        break;
+      }
+      case "miss":
+        qHud.toast("החמצה!", 1200);
+        break;
+      case "steal": {
+        const s = m.players[ev.by];
+        if (s) fx.burst(s.pos, 0xffe08a, 12, 5);
+        qHud.toast(`חטיפה! ${TEAM_NAMES[ev.team]}`, 1300);
+        break;
+      }
+      case "bludger": {
+        const t = m.players[ev.target];
+        if (t) fx.burst(t.pos, 0xff6b5f, 26, 8);
+        qHud.toast("פגיעת בלודג׳ר!", 1500);
+        break;
+      }
+      case "snitch":
+        fx.burst(m.snitch.pos, 0xffd166, 56, 13);
+        qHud.toast(`הסניטש נתפס! +${ev.points} ל${TEAM_NAMES[ev.team]}`, 2800);
+        break;
+      case "end":
+        finishGame();
+        break;
+      default:
+        break;
+    }
+  }
+  m.events.length = 0;
+}
+
 goToMenu();
 
 if (import.meta.env.DEV) {
@@ -204,6 +281,9 @@ if (import.meta.env.DEV) {
       get clock() {
         return clock;
       },
+      get match() {
+        return match;
+      },
     },
   });
 }
@@ -213,24 +293,41 @@ startLoop({
   step: (dt) => {
     const frame = input.consume();
     const cmd = buildCommand(frame);
-    world.events.length = 0;
-    stepWorld(world, cmd, dt);
-    handleEvents(world.events);
+    if (match && world.mode === "quidditch") {
+      stepQuidditch(
+        match,
+        { cmd: { ...cmd, barrelRoll: false }, action: frame.action, switchPlayer: frame.switchPlayer },
+        dt,
+      );
+      world.time = match.time;
+      handleQuidditchEvents();
+      if (match.phase === "ended" && state === "playing") finishGame();
+    } else {
+      world.events.length = 0;
+      stepWorld(world, cmd, dt);
+      handleEvents(world.events);
+    }
   },
   draw: (alpha, frameDt) => {
     clock += frameDt;
     worldView.update(clock);
     if (state === "playing" || state === "finished") {
-      playerView.update(world.player, alpha, clock);
+      const isQuidditch = world.mode === "quidditch" && match !== null;
+      if (isQuidditch && match) {
+        qView.update(match, clock);
+        if (state === "playing") qHud.update(match);
+      } else {
+        playerView.update(world.player, alpha, clock);
+      }
       cameraRig.update(world.player, frameDt, {
         ballCam,
-        target: cameraTarget(world),
+        target: isQuidditch && match ? quidditchCameraTarget(match) : cameraTarget(world),
         reducedMotion: settings.reduceMotion,
-        free: world.mode === "free",
+        free: world.mode !== "slalom",
       });
       rings.update(world, clock);
       fx.update(frameDt, world.player.speed, settings.reduceMotion);
-      hud.update(world, ballCam);
+      if (!isQuidditch) hud.update(world, ballCam);
     } else if (state === "menu") {
       cameraRig.cinematic(clock);
     }

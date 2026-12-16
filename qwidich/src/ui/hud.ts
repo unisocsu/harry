@@ -21,6 +21,7 @@ type FlashKind = "wall" | "ring" | "finish" | "boost" | "discover";
 const MAP_SIZES: Record<GameMode, [number, number]> = {
   slalom: [150, 126],
   free: [188, 188],
+  quidditch: [150, 126],
 };
 
 /** כל ה-HUD ב-DOM. הקריאה היא מהעולם — לא כותבת אליו. */
@@ -424,5 +425,7 @@ export function medalLabel(medal: "gold" | "silver" | "bronze" | null): string {
 }
 
 export function modeLabel(mode: GameMode): string {
-  return mode === "slalom" ? "סלאלום" : "טיסה חופשית";
+  if (mode === "slalom") return "סלאלום";
+  if (mode === "quidditch") return "קווידיץ׳";
+  return "טיסה חופשית";
 }

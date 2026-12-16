@@ -1,6 +1,7 @@
 import type { GameMode, World } from "../sim/world";
 import type { Settings } from "../core/settings";
 import { LANDMARKS } from "../sim/landmarks";
+import { ROLE_NAMES, TEAM_NAMES, activePlayer, type QuidditchMatch } from "../sim/quidditch";
 import { formatTime, medalFor, medalLabel } from "./hud";
 
 export type MenuHandlers = {
@@ -12,14 +13,14 @@ export type MenuHandlers = {
 
 const CONTROLS = `
   <div class="controls-grid">
-    <div><kbd>W</kbd><kbd>S</kbd> האצה / האטה</div>
-    <div><kbd>A</kbd><kbd>D</kbd> הטיה ופנייה</div>
+    <div><kbd>W</kbd><kbd>S</kbd> / חצים האצה / האטה</div>
+    <div><kbd>A</kbd><kbd>D</kbd> / חצים הטיה ופנייה</div>
     <div><span class="mouse-icon">🖱️</span> כיוון הטיסה</div>
-    <div><kbd>Space</kbd><kbd>Shift</kbd> עלייה / ירידה</div>
+    <div><kbd>Space</kbd><kbd>Enter</kbd> עלייה / ירידה</div>
     <div><kbd>Shift</kbd> כפול · בוסט</div>
-    <div><kbd>E</kbd> גלגול חבית</div>
-    <div><kbd>C</kbd> מצלמת כדור</div>
-    <div><kbd>Esc</kbd> השהיה</div>
+    <div><kbd>E</kbd> גלגול חבית · בקווידיץ׳: פעולה</div>
+    <div><kbd>F</kbd> החלפת שחקן (קווידיץ׳)</div>
+    <div><kbd>C</kbd> מצלמת כדור · <kbd>Esc</kbd> השהיה</div>
   </div>
 `;
 
@@ -79,9 +80,15 @@ export class Menus {
         <div class="brand">
           <div class="brand-kicker">פרויקט פאן · אב־טיפוס M1</div>
           <h1>QWIDICH</h1>
-          <p class="tagline">רוקט ליג׳ על מטאטאים. עשר טבעות בסלאלום — או צאו מהמגרש וטוסו מעל הוגוורטס, האגם השחור, היער האסור והוגסמיד.</p>
+          <p class="tagline">רוקט ליג׳ על מטאטאים. עשר טבעות בסלאלום, משחק קווידיץ׳ 7 על 7 — או צאו מהמגרש וטוסו מעל הוגוורטס, האגם השחור, היער האסור והוגסמיד.</p>
         </div>
         <div class="mode-grid">
+          <button class="mode-card mode-quidditch" data-mode="quidditch">
+            <span class="mode-emoji">🏆</span>
+            <strong>קווידיץ׳ 7 על 7</strong>
+            <span>גריפינדור נגד סליטרין: 3 מרדפים, 2 חובטים, שומר ומחפש. קוואפל שווה 10 נק׳, בלודג׳רים מפילים שחקנים, והסניטש שווה 150 וסוגר את המשחק.</span>
+            <em>שערים · הצלות · חטיפות · מרדף אחרי הסניטש</em>
+          </button>
           <button class="mode-card" data-mode="slalom">
             <span class="mode-emoji">⏱️</span>
             <strong>סלאלום</strong>
@@ -126,7 +133,11 @@ export class Menus {
     `);
   }
 
-  showResults(world: World): void {
+  showResults(world: World, quidditch?: QuidditchMatch | null): void {
+    if (quidditch) {
+      this.showQuidditchResults(quidditch);
+      return;
+    }
     const time = world.finishTime;
     const medal = medalFor(time);
     const emoji = medal === "gold" ? "🥇" : medal === "silver" ? "🥈" : medal === "bronze" ? "🥉" : "🧹";
@@ -146,6 +157,38 @@ export class Menus {
         </div>
         <div class="btn-row">
           <button class="btn btn-primary" data-action="restart">עוד סיבוב (Enter)</button>
+          <button class="btn" data-action="share">שתף תוצאה</button>
+          <button class="btn btn-ghost" data-action="menu">תפריט</button>
+        </div>
+      </div>
+    `);
+  }
+
+  private showQuidditchResults(m: QuidditchMatch): void {
+    const won = m.winner === 0;
+    const emoji = won ? "🏆" : "🧹";
+    const snitchCatcher = m.snitchBy !== null ? m.players[m.snitchBy]! : null;
+    const act = activePlayer(m);
+    this.shareText = `שיחקתי קווידיץ׳ ב-Qwidich: ${TEAM_NAMES[0]} ${m.score[0]} — ${m.score[1]} ${TEAM_NAMES[1]} 🏆`;
+    this.render(`
+      <div class="screen-card results-card">
+        <div class="brand-kicker">${won ? "ניצחון!" : "המשחק נגמר"}</div>
+        <div class="medal-big">${emoji}</div>
+        <div class="result-time">${m.score[0]} — ${m.score[1]}</div>
+        <div class="result-sub">${TEAM_NAMES[0]} נגד ${TEAM_NAMES[1]} · ${won ? "גריפינדור ניצחה" : "סליטרין ניצחה"}</div>
+        <div class="medal-line ${won ? "gold" : "none"}">
+          ${snitchCatcher ? `תופס הסניטש: ${ROLE_NAMES[snitchCatcher.role]} של ${TEAM_NAMES[snitchCatcher.team]} (+150)` : ""}
+        </div>
+        <div class="result-stats">
+          <span>${m.goals[0]} שערי גריפינדור</span>
+          <span>${m.goals[1]} שערי סליטרין</span>
+          <span>${m.saves} הצלות</span>
+          <span>${m.steals} חטיפות</span>
+          <span>זמן משחק ${Math.floor(m.time / 60)}:${String(Math.floor(m.time % 60)).padStart(2, "0")}</span>
+          <span>שיחקת כ${ROLE_NAMES[act.role]}</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" data-action="restart">משחק חדש (Enter)</button>
           <button class="btn" data-action="share">שתף תוצאה</button>
           <button class="btn btn-ghost" data-action="menu">תפריט</button>
         </div>
@@ -197,7 +240,7 @@ export class Menus {
     const modeEl = target.closest<HTMLElement>("[data-mode]");
     if (modeEl) {
       const mode = modeEl.dataset.mode;
-      if (mode === "slalom" || mode === "free") {
+      if (mode === "slalom" || mode === "free" || mode === "quidditch") {
         this.hide();
         this.handlers.onStart(mode);
       }

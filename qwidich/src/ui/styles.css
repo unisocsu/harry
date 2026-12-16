@@ -774,3 +774,139 @@ input[type="checkbox"] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ===== קווידיץ׳: לוח תוצאה ===== */
+.qhud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+  z-index: 5;
+  font-family: inherit;
+}
+
+.qhud.visible {
+  opacity: 1;
+}
+
+.qhud-board {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  background: rgba(10, 14, 24, 0.8);
+  border: 1px solid rgba(255, 215, 130, 0.35);
+  border-radius: 16px;
+  padding: 8px 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  direction: rtl;
+}
+
+.qhud-team {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 14px;
+}
+
+.qhud-name {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.qhud-home .qhud-name {
+  color: #ffb3b3;
+}
+
+.qhud-away .qhud-name {
+  color: #a8e6c0;
+}
+
+.qhud-score {
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  min-width: 34px;
+  text-align: center;
+}
+
+.qhud-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border-inline: 1px solid rgba(255, 255, 255, 0.12);
+  min-width: 160px;
+}
+
+.qhud-clock {
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffd166;
+  font-variant-numeric: tabular-nums;
+}
+
+.qhud-role {
+  font-size: 11px;
+  opacity: 0.85;
+  color: #dbe6ff;
+  white-space: nowrap;
+}
+
+.qhud-status {
+  position: absolute;
+  top: 94px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(10, 14, 24, 0.55);
+  border-radius: 999px;
+  padding: 5px 16px;
+  font-size: 13px;
+  color: #ffe7b0;
+  white-space: nowrap;
+}
+
+.qhud-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 92vw;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(226, 236, 255, 0.82);
+  background: rgba(10, 14, 24, 0.5);
+  border-radius: 10px;
+  padding: 6px 14px;
+  line-height: 1.5;
+}
+
+.qhud-toast {
+  position: absolute;
+  top: 34%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.9);
+  font-size: clamp(24px, 5vw, 46px);
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.7), 0 0 30px rgba(255, 200, 90, 0.5);
+  opacity: 0;
+  transition: opacity 0.18s, transform 0.18s;
+  white-space: nowrap;
+  direction: rtl;
+}
+
+.qhud-toast.visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.mode-card.mode-quidditch {
+  border-color: rgba(255, 209, 102, 0.45);
+}

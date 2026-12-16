@@ -9,6 +9,10 @@ export type FrameInput = {
   vertical: number;
   boost: boolean;
   barrelRoll: boolean;
+  /** פעולה ראשית (E) — בקווידיץ': בעיטה/מסירה/חטיפה/חביטת בלודג'ר */
+  action: boolean;
+  /** החלפת שחקן (F) — בקווידיץ' */
+  switchPlayer: boolean;
   mouseDX: number;
   mouseDY: number;
   pointerLocked: boolean;
@@ -20,6 +24,8 @@ export class Input {
   private mouseDY = 0;
   private boostQueued = false;
   private rollQueued = false;
+  private actionQueued = false;
+  private switchQueued = false;
   private canvas: HTMLCanvasElement;
   private onLockChangeCallback: ((locked: boolean) => void) | null = null;
 
@@ -66,16 +72,21 @@ export class Input {
     this.mouseDY = 0;
     this.boostQueued = false;
     this.rollQueued = false;
+    this.actionQueued = false;
+    this.switchQueued = false;
   }
 
   /** נקרא פעם אחת לפריים — מחזיר גם דלתאות עכבר ומאפס אותן */
   consume(): FrameInput {
+    const k = (code: string): number => (this.keys.has(code) ? 1 : 0);
     const result: FrameInput = {
-      throttle: (this.keys.has("ArrowUp") ? 1 : 0) - (this.keys.has("ArrowDown") ? 1 : 0),
-      turn: (this.keys.has("ArrowLeft") ? 1 : 0) - (this.keys.has("ArrowRight") ? 1 : 0),
-      vertical: (this.keys.has("Space") ? 1 : 0) - (this.keys.has("Enter") ? 1 : 0),
+      throttle: Math.min(1, k("KeyW") + k("ArrowUp")) - Math.min(1, k("KeyS") + k("ArrowDown")),
+      turn: Math.min(1, k("KeyA") + k("ArrowLeft")) - Math.min(1, k("KeyD") + k("ArrowRight")),
+      vertical: k("Space") - k("Enter"),
       boost: this.boostQueued,
       barrelRoll: this.rollQueued,
+      action: this.actionQueued,
+      switchPlayer: this.switchQueued,
       mouseDX: this.mouseDX,
       mouseDY: this.mouseDY,
       pointerLocked: this.locked,
@@ -84,6 +95,8 @@ export class Input {
     this.mouseDY = 0;
     this.boostQueued = false;
     this.rollQueued = false;
+    this.actionQueued = false;
+    this.switchQueued = false;
     return result;
   }
 
@@ -95,6 +108,10 @@ export class Input {
 
     if (e.code === "KeyE") {
       this.rollQueued = true;
+      this.actionQueued = true;
+    }
+    if (e.code === "KeyF") {
+      this.switchQueued = true;
     }
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
       this.boostQueued = true;

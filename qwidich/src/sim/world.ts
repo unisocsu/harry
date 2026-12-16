@@ -5,7 +5,7 @@ import { LANDMARKS, nearestLandmark, type LandmarkId } from "./landmarks";
 import { clone, v3, type Vec3 } from "./math";
 import { FREE_BOUNDS } from "./terrain";
 
-export type GameMode = "slalom" | "free";
+export type GameMode = "slalom" | "free" | "quidditch";
 
 export type SimEvent =
   | { type: "start" }
